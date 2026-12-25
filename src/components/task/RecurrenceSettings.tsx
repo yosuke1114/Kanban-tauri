@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { MAX_RECURRENCE_INTERVAL } from "@/constants/validation";
 import { getRecurrenceDescription } from "@/services/recurrence/recurrenceService";
 
 interface RecurrenceSettingsProps {
@@ -53,7 +54,7 @@ export function RecurrenceSettings({
   };
 
   const handleIntervalChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newInterval = Math.max(1, parseInt(e.target.value) || 1);
+    const newInterval = Math.min(MAX_RECURRENCE_INTERVAL, Math.max(1, parseInt(e.target.value, 10) || 1));
     setInterval(newInterval);
     if (enabled) {
       onChange({
@@ -100,6 +101,8 @@ export function RecurrenceSettings({
                 id="recurrence-interval"
                 type="number"
                 min="1"
+                max={MAX_RECURRENCE_INTERVAL}
+                onFocus={(e) => e.target.select()}
                 value={interval}
                 onChange={handleIntervalChange}
                 className="w-full"

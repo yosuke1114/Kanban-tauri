@@ -24,6 +24,10 @@ npm run test:coverage
 npm test -- <ファイル名>
 ```
 
+インストール済みの Chromium で E2E を実行する場合は `PLAYWRIGHT_CHROMIUM_PATH` に実行ファイルのパスを指定する。
+
+> 以下のテスト数は作成時点の記録。現在は 395 ユニットテスト・32 E2Eテスト・Rust 8 テスト。
+
 ## テスト構成
 
 ### 1. ユニットテスト

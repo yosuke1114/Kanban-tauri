@@ -52,7 +52,7 @@ git push origin master --tags
 
 配布内容：
 - ダウンロードURL: https://github.com/yosuke1114/Kanban-tauri/releases/tag/v0.1.0-beta.1
-- インストールガイド: README_BETA.md
+- インストールガイド: docs/INSTALLATION.md
 - ユーザーガイド: USER_GUIDE.md
 - フィードバック先: GitHub Issues
 

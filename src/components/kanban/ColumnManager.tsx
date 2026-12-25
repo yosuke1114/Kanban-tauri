@@ -26,6 +26,7 @@ import { Trash2, Plus, GripVertical, Pencil, Check, X } from "lucide-react";
 import {
   DndContext,
   DragEndEvent,
+  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
@@ -36,11 +37,14 @@ import {
   useSortable,
   verticalListSortingStrategy,
   arrayMove,
+  sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Column } from "@/types";
 import { INPUT_LIMITS, validateInput } from "@/constants/validation";
 import { COLUMN_COLOR_OPTIONS } from "@/constants/colors";
+import { isActiveTask } from "@/utils/task";
+import { isImeComposing } from "@/lib/keyboard";
 
 interface ColumnManagerProps {
   open: boolean;
@@ -101,6 +105,7 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({
         {...attributes}
         {...listeners}
         data-testid={`column-drag-handle-${column.id}`}
+        aria-label={`${column.title}を並べ替え`}
         className="cursor-grab active:cursor-grabbing touch-none"
       >
         <GripVertical size={16} className="text-muted-foreground" />
@@ -119,17 +124,16 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({
           {/* 名前編集 */}
           <div className="flex-1">
             <Input
+              aria-label="列名"
               value={editingTitle}
               onChange={(e) => onTitleChange(e.target.value)}
               className="h-8"
               maxLength={INPUT_LIMITS.COLUMN_TITLE}
               autoFocus
               onKeyDown={(e) => {
-                if (e.key === "Enter") {
+                if (e.key === "Enter" && !isImeComposing(e)) {
                   e.preventDefault();
                   onSaveEdit();
-                } else if (e.key === "Escape") {
-                  onCancelEdit();
                 }
               }}
             />
@@ -143,6 +147,7 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({
             variant="ghost"
             size="icon"
             onClick={onSaveEdit}
+            aria-label="変更を保存"
             className="h-8 w-8 text-primary hover:bg-primary/10"
             disabled={!!editTitleError || !editingTitle.trim()}
           >
@@ -152,6 +157,7 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({
             variant="ghost"
             size="icon"
             onClick={onCancelEdit}
+            aria-label="編集をキャンセル"
             className="h-8 w-8"
           >
             <X size={16} />
@@ -171,6 +177,7 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({
             variant="ghost"
             size="icon"
             onClick={() => onEdit(column.id)}
+            aria-label={`${column.title}を編集`}
             className="h-8 w-8 hover:bg-muted transition-apple rounded-lg"
           >
             <Pencil size={14} />
@@ -182,6 +189,7 @@ const SortableColumnItem: React.FC<SortableColumnItemProps> = ({
             size="icon"
             data-testid={`delete-column-${column.id}`}
             onClick={() => onDelete(column.id, column.title)}
+            aria-label={`${column.title}を削除`}
             className="h-8 w-8 text-destructive hover:bg-destructive/10 transition-apple rounded-lg"
           >
             <Trash2 size={16} />
@@ -218,7 +226,8 @@ const ColumnManager: React.FC<ColumnManagerProps> = ({ open, onClose }) => {
       activationConstraint: {
         distance: 8,
       },
-    })
+    }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
 
   const handleAddColumn = () => {
@@ -246,8 +255,12 @@ const ColumnManager: React.FC<ColumnManagerProps> = ({ open, onClose }) => {
       (task) => task.columnId === columnId
     );
     if (tasksInColumn.length > 0) {
+      const hiddenCount = tasksInColumn.filter((t) => !isActiveTask(t)).length;
       setDeleteError(
-        `この列には${tasksInColumn.length}個のタスクがあります。タスクを移動または削除してから、列を削除してください。`
+        `この列には${tasksInColumn.length}個のタスクがあります。タスクを移動または削除してから、列を削除してください。` +
+          (hiddenCount > 0
+            ? `（うち${hiddenCount}個はゴミ箱・アーカイブにあります）`
+            : "")
       );
       return;
     }
@@ -313,7 +326,16 @@ const ColumnManager: React.FC<ColumnManagerProps> = ({ open, onClose }) => {
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="sm:max-w-md rounded-lg border-border/50 shadow-apple-xl glass p-0">
+      <DialogContent
+        className="sm:max-w-md max-h-[90vh] overflow-y-auto rounded-lg border-border/50 shadow-apple-xl glass p-0"
+        onEscapeKeyDown={(e) => {
+          // 編集中のEscは編集の取り消しだけを行い、ダイアログは閉じない
+          if (editingColumnId) {
+            e.preventDefault();
+            handleCancelEdit();
+          }
+        }}
+      >
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border/50">
           <DialogTitle className="text-xl font-semibold tracking-tight">
             列の管理
@@ -345,6 +367,7 @@ const ColumnManager: React.FC<ColumnManagerProps> = ({ open, onClose }) => {
                   placeholder="列名を入力"
                   maxLength={INPUT_LIMITS.COLUMN_TITLE}
                   onKeyDown={(e) => {
+                    if (isImeComposing(e)) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       handleAddColumn();
@@ -355,6 +378,7 @@ const ColumnManager: React.FC<ColumnManagerProps> = ({ open, onClose }) => {
                   onClick={handleAddColumn}
                   size="icon"
                   data-testid="add-column-button"
+                  aria-label="列を追加"
                   disabled={!!columnTitleError || !newColumnTitle.trim()}
                 >
                   <Plus size={20} />

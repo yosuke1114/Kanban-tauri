@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import TaskCard from './TaskCard';
 import { useBoardStore } from '@/stores/useBoardStore';
-import type { Task } from '@/types';
-import { resetStore, createMockTask, addTagToStore } from '@/test-utils/mockStore';
+import { resetStore, createMockTask } from '@/test-utils/mockStore';
 
 describe('TaskCard', () => {
   beforeEach(() => {

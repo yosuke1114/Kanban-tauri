@@ -1,10 +1,39 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
+/**
+ * Web版の本番ビルドにCSPを埋め込む。
+ * デスクトップ版は src-tauri/tauri.conf.json のCSPを使い、開発サーバーはHMRのため対象外。
+ */
+const webCsp = (): Plugin => ({
+  name: "web-csp",
+  apply: (_config, { command }) => command === "build" && !process.env.TAURI_PLATFORM,
+  transformIndexHtml: () => [
+    {
+      tag: "meta",
+      attrs: { "http-equiv": "Content-Security-Policy", content: WEB_CSP },
+      injectTo: "head-prepend",
+    },
+  ],
+});
+
+const WEB_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-src 'none'",
+].join("; ");
+
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
-  plugins: [react()],
+  plugins: [react(), webCsp()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

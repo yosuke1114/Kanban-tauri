@@ -1,7 +1,7 @@
 {
   "build": {
-    "beforeDevCommand": "yarn dev",
-    "beforeBuildCommand": "yarn build",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
     "devPath": "http://localhost:1420",
     "distDir": "../dist"
   },
@@ -12,24 +12,17 @@
   "tauri": {
     "allowlist": {
       "all": false,
-      "shell": {
-        "all": false,
-        "open": true
-      },
       "notification": {
         "all": true
       },
       "dialog": {
         "all": false,
-        "open": true,
         "save": true
       },
       "fs": {
-        "all": true,
-        "scope": ["$DOWNLOAD/**", "$APPDATA/**", "$APPCONFIG/**", "$APPLOCALDATA/**", "$APPCACHE/**", "$APPLOG/**"]
-      },
-      "path": {
-        "all": true
+        "all": false,
+        "writeFile": true,
+        "scope": []
       }
     },
     "windows": [
@@ -46,7 +39,8 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"]
     },
     "bundle": {
       "active": true,

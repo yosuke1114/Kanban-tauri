@@ -2,9 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CalendarView from './CalendarView';
-import type { Member } from '@/types';
 import { resetStore, createMockTask, createMockMember, addTaskToStore, addMemberToStore } from '@/test-utils/mockStore';
-import { useBoardStore } from '@/stores/useBoardStore';
 
 describe('CalendarView', () => {
   beforeEach(() => {

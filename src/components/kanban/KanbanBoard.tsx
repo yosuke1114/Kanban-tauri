@@ -4,44 +4,71 @@ import {
   DragEndEvent,
   DragOverlay,
   DragStartEvent,
-  PointerSensor,
+  KeyboardSensor,
+  MouseSensor,
   TouchSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { useBoardStore, selectTasks, selectColumns, selectColumnOrder } from "@/stores/useBoardStore";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { useBoardStore, selectTasks, selectColumns, selectColumnOrder, selectIsFiltering } from "@/stores/useBoardStore";
 import { useFilteredTasks } from "@/hooks/useFilteredTasks";
 import { useViewportSize } from "@/hooks/useMediaQuery";
 import { useSwipe } from "@/hooks/useSwipe";
 import { Task } from "@/types";
 import KanbanColumn from "./KanbanColumn";
 import TaskCard from "../task/TaskCard";
+import EditTaskDialog from "../task/EditTaskDialog";
+import {
+  createAnnouncements,
+  detectKanbanCollision,
+  resolveDropTarget,
+  screenReaderInstructions,
+} from "./dnd";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-const KanbanBoard: React.FC = () => {
+// Enterは編集に使うため、持ち上げはスペースキーだけにする
+const KEYBOARD_CODES = {
+  start: ["Space"],
+  cancel: ["Escape"],
+  end: ["Space", "Enter"],
+};
+
+const NO_TASKS: Task[] = [];
+
+interface KanbanBoardProps {
+  onAddTask?: (columnId: string) => void;
+}
+
+const KanbanBoard: React.FC<KanbanBoardProps> = ({ onAddTask }) => {
   const tasks = useBoardStore(selectTasks);
   const columns = useBoardStore(selectColumns);
   const columnOrder = useBoardStore(selectColumnOrder);
   const moveTask = useBoardStore((state) => state.moveTask);
+  const isFiltering = useBoardStore(selectIsFiltering);
 
   const filteredTasks = useFilteredTasks();
 
   // タスクをカラムごとにグループ化（パフォーマンス最適化）
   const tasksByColumn = useMemo(() => {
     const grouped: Record<string, Task[]> = {};
-    columnOrder.forEach((columnId) => {
-      grouped[columnId] = filteredTasks
-        .filter((task) => task.columnId === columnId)
-        .sort((a, b) => a.position - b.position);
+    filteredTasks.forEach((task) => {
+      (grouped[task.columnId] ??= []).push(task);
     });
+    Object.values(grouped).forEach((list) => list.sort((a, b) => a.position - b.position));
     return grouped;
-  }, [filteredTasks, columnOrder]);
+  }, [filteredTasks]);
 
-  const [activeTask, setActiveTask] = useState<Task | null>(null);
-  const [activeColumnId, setActiveColumnId] = useState<string>(
-    columnOrder[0] || ""
-  );
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const [selectedColumnId, setSelectedColumnId] = useState("");
+
+  const activeTask = activeTaskId ? tasks[activeTaskId] : undefined;
+  const editingTask = editingTaskId ? tasks[editingTaskId] : undefined;
+  // ボード切り替えや列の削除で選択中の列がなくなったら、先頭の列を表示する
+  const activeColumnId = columnOrder.includes(selectedColumnId)
+    ? selectedColumnId
+    : columnOrder[0] ?? "";
 
   // レスポンシブ対応: ビューポートサイズ判定
   const viewportSize = useViewportSize();
@@ -52,7 +79,7 @@ const KanbanBoard: React.FC = () => {
     if (!isMobile) return;
     const currentIndex = columnOrder.indexOf(activeColumnId);
     if (currentIndex < columnOrder.length - 1) {
-      setActiveColumnId(columnOrder[currentIndex + 1]);
+      setSelectedColumnId(columnOrder[currentIndex + 1]);
     }
   }, [columnOrder, activeColumnId, isMobile]);
 
@@ -60,7 +87,7 @@ const KanbanBoard: React.FC = () => {
     if (!isMobile) return;
     const currentIndex = columnOrder.indexOf(activeColumnId);
     if (currentIndex > 0) {
-      setActiveColumnId(columnOrder[currentIndex - 1]);
+      setSelectedColumnId(columnOrder[currentIndex - 1]);
     }
   }, [columnOrder, activeColumnId, isMobile]);
 
@@ -75,60 +102,36 @@ const KanbanBoard: React.FC = () => {
   const canGoLeft = currentColumnIndex > 0;
   const canGoRight = currentColumnIndex < columnOrder.length - 1;
 
-  // 初期化処理はApp.tsxに移動済み
-
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 8,
-      },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: {
-        delay: 250,
-        tolerance: 5,
-      },
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    // タッチは長押しで持ち上げる（スクロール・スワイプと区別するため）
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: KEYBOARD_CODES,
     })
   );
 
-  const handleDragStart = useCallback(
-    (event: DragStartEvent) => {
-      const { active } = event;
-      setActiveTask(tasks[active.id as string] || null);
-    },
-    [tasks]
+  const accessibility = useMemo(
+    () => ({
+      announcements: createAnnouncements(tasks, columns),
+      screenReaderInstructions,
+    }),
+    [tasks, columns]
   );
 
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    setActiveTaskId(String(event.active.id));
+  }, []);
+
   const handleDragEnd = useCallback(
-    (event: DragEndEvent) => {
-      const { active, over } = event;
-      setActiveTask(null);
-
+    ({ active, over }: DragEndEvent) => {
+      setActiveTaskId(null);
       if (!over) return;
-
-      const activeId = active.id as string;
-      const overId = over.id as string;
-
-      const activeTask = tasks[activeId];
-      if (!activeTask) return;
-
-      // 列の上にドロップした場合
-      if (columns[overId]) {
-        const targetColumnId = overId;
-        const tasksInColumn = filteredTasks.filter(
-          (t) => t.columnId === targetColumnId
-        );
-        moveTask(activeId, targetColumnId, tasksInColumn.length);
-        return;
-      }
-
-      // タスクの上にドロップした場合
-      const overTask = tasks[overId];
-      if (overTask) {
-        moveTask(activeId, overTask.columnId, overTask.position);
-      }
+      const target = resolveDropTarget(tasks, columns, String(active.id), String(over.id));
+      if (target) moveTask(String(active.id), target.columnId, target.position);
     },
-    [tasks, columns, filteredTasks, moveTask]
+    [tasks, columns, moveTask]
   );
 
   return (
@@ -149,13 +152,14 @@ const KanbanBoard: React.FC = () => {
               {columnOrder.map((columnId, index) => (
                 <button
                   key={columnId}
-                  onClick={() => setActiveColumnId(columnId)}
+                  onClick={() => setSelectedColumnId(columnId)}
                   className={`w-2 h-2 rounded-full transition-all ${
                     index === currentColumnIndex
                       ? "bg-primary w-4"
                       : "bg-muted-foreground/30 hover:bg-muted-foreground/50"
                   }`}
-                  aria-label={`カラム ${index + 1}`}
+                  aria-label={`「${columns[columnId]?.title ?? ""}」を表示`}
+                  aria-current={index === currentColumnIndex}
                 />
               ))}
             </div>
@@ -176,12 +180,15 @@ const KanbanBoard: React.FC = () => {
 
       <DndContext
         sensors={sensors}
+        collisionDetection={detectKanbanCollision}
+        accessibility={accessibility}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
+        onDragCancel={() => setActiveTaskId(null)}
       >
         <div
           className={`
-            gap-4 overflow-y-hidden pb-4 flex-1 min-h-0 scroll-smooth
+            gap-4 overflow-y-hidden pb-2 flex-1 min-h-0 scroll-smooth
             ${viewportSize === "mobile" ? "flex flex-col" : ""}
             ${viewportSize === "tablet" ? "flex flex-row overflow-x-auto snap-x snap-mandatory" : ""}
             ${viewportSize === "desktop" ? "flex flex-row overflow-x-auto" : ""}
@@ -198,20 +205,16 @@ const KanbanBoard: React.FC = () => {
 
             if (!isVisible) return null;
 
-            const columnTasks = tasksByColumn[columnId] || [];
-
             return (
-              <SortableContext
+              <KanbanColumn
                 key={columnId}
-                items={columnTasks.map((t) => t.id)}
-                strategy={verticalListSortingStrategy}
-              >
-                <KanbanColumn
-                  column={column}
-                  tasks={columnTasks}
-                  viewportSize={viewportSize}
-                />
-              </SortableContext>
+                column={column}
+                tasks={tasksByColumn[columnId] ?? NO_TASKS}
+                viewportSize={viewportSize}
+                isFiltering={isFiltering}
+                onEditTask={setEditingTaskId}
+                onAddTask={onAddTask}
+              />
             );
           })}
         </div>
@@ -224,6 +227,10 @@ const KanbanBoard: React.FC = () => {
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {editingTask && (
+        <EditTaskDialog task={editingTask} open onClose={() => setEditingTaskId(null)} />
+      )}
     </div>
   );
 };

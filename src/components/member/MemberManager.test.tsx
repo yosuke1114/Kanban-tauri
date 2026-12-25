@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import MemberManager from './MemberManager';
 import { useBoardStore } from '@/stores/useBoardStore';
 import type { Member } from '@/types';
-import { resetStore, createMockMember, addMemberToStore } from '@/test-utils/mockStore';
+import { resetStore } from '@/test-utils/mockStore';
 
 describe('MemberManager', () => {
   let onClose: ReturnType<typeof vi.fn>;
@@ -339,7 +339,6 @@ describe('MemberManager', () => {
       await user.click(toggleButton);
 
       // 状態を更新して再レンダリング
-      const updatedStore = useBoardStore.getState();
       rerender(<MemberManager open={true} onClose={onClose} />);
 
       await waitFor(() => {

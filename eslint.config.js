@@ -72,4 +72,14 @@ export default [
       },
     },
   },
+  {
+    // shadcn/ui は直接編集しないため、バリアント定義の同居を許す
+    files: ['src/components/ui/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
+    // テストではモックや不正な入力を作るため any を許す
+    files: ['**/*.test.{ts,tsx}', 'src/test/**', 'src/test-utils/**', 'e2e/**'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
 ];

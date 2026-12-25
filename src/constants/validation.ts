@@ -9,7 +9,11 @@ export const INPUT_LIMITS = {
   TAG_NAME: 30,
   COLUMN_TITLE: 30,
   BOARD_NAME: 50,
+  BOARD_DESCRIPTION: 500,
 } as const;
+
+/** 繰り返し間隔の上限（日・週・月の単位によらず共通） */
+export const MAX_RECURRENCE_INTERVAL = 365;
 
 /**
  * バリデーションメッセージ

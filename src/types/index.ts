@@ -43,6 +43,7 @@ export interface Task {
   assigneeIds: string[];
   tagIds: string[];
   recurrence?: RecurrenceRule;
+  recurrenceGenerated?: boolean; // このタスクから次回分を生成済みか（重複生成の防止）
   subtasks?: Subtask[];
   createdAt: string;
   updatedAt: string;
@@ -91,7 +92,7 @@ export interface NotificationSettings {
   // 期限関連の通知（24時間前、当日、超過）
   deadlineNotificationsEnabled: boolean;
   deadlineNotificationHour: number; // 0-23時
-  deadlineNotificationMinute: number; // 0, 15, 30, 45分
+  deadlineNotificationMinute: number; // 0-59分
 
   // 繰り返しタスク生成の通知
   recurringGeneratedEnabled: boolean;
@@ -127,15 +128,4 @@ export interface AppState {
   members: { [key: string]: Member }; // メンバーは全ボード共通
   currentUserId?: string; // 現在のユーザーID（「自分のタスク」フィルター用）
   notificationSettings?: NotificationSettings; // 通知設定（オプショナル、後方互換性のため）
-}
-
-// 後方互換性のための既存インターフェース
-export interface BoardState {
-  tasks: { [key: string]: Task };
-  columns: { [key: string]: Column };
-  columnOrder: string[];
-  members: { [key: string]: Member };
-  tags: { [key: string]: Tag };
-  filters: FilterState;
-  currentUserId?: string; // 現在のユーザーID（「自分のタスク」フィルター用）
 }

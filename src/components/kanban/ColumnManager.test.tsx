@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ColumnManager from './ColumnManager';
-import { useBoardStore } from '@/stores/useBoardStore';
+import { useBoardStore, selectColumnOrder } from '@/stores/useBoardStore';
 import { resetStore, createMockTask, addTaskToStore } from '@/test-utils/mockStore';
 
 describe('ColumnManager', () => {
@@ -83,11 +83,11 @@ describe('ColumnManager', () => {
       render(<ColumnManager open={true} onClose={onClose} />);
 
       const addButton = screen.getByTestId('add-column-button');
-      const initialColumnCount = useBoardStore.getState().columnOrder.length;
+      const initialColumnCount = selectColumnOrder(useBoardStore.getState()).length;
 
       await user.click(addButton);
 
-      const finalColumnCount = useBoardStore.getState().columnOrder.length;
+      const finalColumnCount = selectColumnOrder(useBoardStore.getState()).length;
       expect(finalColumnCount).toBe(initialColumnCount);
     });
 

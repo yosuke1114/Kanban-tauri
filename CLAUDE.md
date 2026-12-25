@@ -50,7 +50,7 @@ The application uses a centralized Zustand store (`src/stores/useBoardStore.ts`)
 All domain types are defined in `src/types/index.ts`. Key interfaces:
 
 - **Task**: Core entity with `columnId` and `position` for drag-and-drop ordering
-- **Column**: Represents kanban columns (has `isDefault` flag - default columns cannot be deleted)
+- **Column**: Represents kanban columns (`isDefault` marks the initial three)
 - **Member**: Team members with `isActive` for soft deletion
 - **Tag**: Simple name + color structure
 - **SyncMetadata**: Prepared for future SharePoint sync (not yet implemented)
@@ -63,42 +63,33 @@ The kanban board uses `@dnd-kit` with the following structure:
 
    - Manages `DragStartEvent` and `DragEndEvent`
    - Handles drop logic: determines target column and position
-   - Uses `SortableContext` for each column
+   - Drop logic and collision detection are in `src/components/kanban/dnd.ts`
+   - Owns the single `EditTaskDialog` for the board
 
 2. **SortableTaskCard** (src/components/task/SortableTaskCard.tsx): Draggable wrapper
 
    - Uses `useSortable` hook
    - Wraps TaskCard with drag attributes/listeners
-   - Opens EditTaskDialog on click
+   - Click or Enter opens the editor (`onEdit`), Space lifts the card
 
 3. **Position Management**: Tasks have a `position` field (number) within their column. When a task moves, the store recalculates positions for all affected tasks in the target column.
 
-### Tauri Commands (Rust Backend)
+### Persistence
 
-Located in `src-tauri/src/main.rs`:
+`src/services/storage/storage.ts` picks the backend: `TauriStorage` (Rust commands) in the desktop app, `LocalStorage` on the web.
 
-- `save_board_data(data: String)`: Save board state to file
-- `load_board_data()`: Load board state from file
-- `get_data_path()`: Get app data directory path
-
-**Note**: Currently, the frontend still uses localStorage. The Tauri file storage is prepared but not yet integrated. To switch to file storage, update `useBoardStore` to call the Tauri commands instead of localStorage.
+- `src-tauri/src/storage.rs` writes atomically (temp file + rename), keeps one previous generation as `.bak`, and recovers from it
+- Commands: `save_board_data`, `load_board_data`, `read_raw_board_data`, `quarantine_board_data`, `get_data_path`
+- **All loaded or imported JSON must go through `parseAppState`** (`src/services/storage/appState.ts`). When adding a persisted field, add it there too, or it is dropped on load
+- `storageStatus` (`idle | loading | ready | error`): `saveToStorage()` does nothing while `loading` or `error`, so a failed load can never overwrite existing data
 
 ### Application Initialization
 
-**Critical Pattern**: Data loading and recurring task generation happen ONCE at application startup in `App.tsx`, not in individual components.
+`useAppLifecycle` (`src/hooks/useAppLifecycle.ts`, used by `App.tsx`) loads data once, then runs trash cleanup and recurring task generation at startup and every hour. Do not call `loadFromStorage` from other components: remounting on view changes would reload stale data. `App.tsx` renders the board only when `storageStatus === "ready"`, and `StorageErrorScreen` on `error`.
 
-```typescript
-// src/App.tsx
-useEffect(() => {
-  const initializeApp = async () => {
-    await loadFromStorage();
-    generateRecurringTasks();
-  };
-  initializeApp();
-}, [loadFromStorage, generateRecurringTasks]);
-```
+### Security
 
-**Why**: Previously, `KanbanBoard.tsx` called `loadFromStorage()` on mount, which caused issues when switching views (kanban → list → kanban). Each remount would reload data from localStorage, overwriting the current board selection. By moving initialization to `App.tsx`, data loads only once per session, and board switching (`switchBoard`) persists correctly via `saveToStorage()`.
+- Tauri allowlist and CSP live in `src-tauri/tauri.conf.json`; the web build gets the same CSP from `vite.config.ts`. Keep both in sync and add only the permissions a feature needs
 
 ### Component Organization
 
@@ -149,17 +140,24 @@ Use `date-fns` with Japanese locale for date formatting:
 ```typescript
 import { format } from "date-fns";
 import { ja } from "date-fns/locale";
+import { parseDueDate } from "@/utils/dueDate";
 
-format(new Date(task.dueDate), "M/d (E)", { locale: ja });
+format(parseDueDate(task.dueDate), "M/d (E)", { locale: ja });
 ```
 
-### Default Columns Cannot Be Deleted
+Due dates are local-time `YYYY-MM-DD` strings. Never use `new Date(dueDate)` or `toISOString()` for them (both are UTC and shift the day in Japan); use `parseDueDate`, `toDateKey` and `formatDueDate` from `src/utils/dueDate.ts`.
 
-The three default columns (未着手/進行中/完了) have `isDefault: true`. The `deleteColumn` action in the store checks this flag and prevents deletion. Always preserve this check when modifying column deletion logic.
+### Enter Key and Japanese Input
+
+Check `isImeComposing(e)` (`src/lib/keyboard.ts`) before handling Enter in text inputs, or confirming a conversion submits the form.
+
+### Column Deletion
+
+Any column can be deleted, but at least one must remain (`deleteColumn` enforces this). Deleting a column deletes its tasks, so `ColumnManager` refuses while tasks remain. Use `isCompletedColumn` (`src/utils/column.ts`) to test for a "done" column; do not compare ids directly.
 
 ### Task Position Recalculation
 
-When moving tasks, the `moveTask` action recalculates positions for all tasks in the target column. This ensures consistent ordering. Don't manually set positions outside of this action.
+`moveTask(id, columnId, index)` takes the final index among the column's active tasks (including ones hidden by filters) and recalculates positions. This ensures consistent ordering. Don't manually set positions outside of this action.
 
 ### Member/Tag Soft Deletion
 
@@ -237,13 +235,13 @@ These features are now fully implemented:
     - Automatic generation on app startup via `generateRecurringTasks()`
     - Completed recurring tasks generate new instances in "未着手" column
 
-11. **Tauri File Storage**: Integrated via `src/services/storage/tauriStorage.ts`
+11. **Tauri File Storage**: Integrated via `src/services/storage/storage.ts`
     - Automatic fallback to localStorage in web mode
     - Seamless storage abstraction
 
 12. **Multi-Board State Persistence**: Fixed board switching behavior (2026-02-03)
     - `switchBoard` now calls `saveToStorage()` to persist board selection
-    - Initialization moved to `App.tsx` to prevent data reloading on view changes
+    - Initialization runs once from `App.tsx` to prevent data reloading on view changes
     - Board switching now survives view transitions (kanban → list → calendar)
 
 13. **Performance Optimization**: React optimization patterns (2026-02-04)
@@ -257,13 +255,11 @@ These features are now fully implemented:
 
 These are next on the roadmap:
 
-1. **Column Reordering**: GripVertical アイコンはあるが、D&D 機能は未実装
-2. **Desktop Notifications**: Planned for overdue tasks (Tauri notification API)
-3. **Date Range Filter**: react-day-picker installed, integrate into FilterPanel
-4. **Dark Mode**: Theme toggle with system preference support
-5. **SharePoint Sync**: SyncMetadata prepared for future integration
-6. **Statistics Dashboard**: Completion rate, productivity metrics
-7. **Additional Performance Optimizations**: Virtualization for large lists, Web Workers for heavy computations
+1. **Date Range Filter**: react-day-picker installed, integrate into FilterPanel
+2. **Dark Mode**: Theme toggle with system preference support
+3. **SharePoint Sync**: SyncMetadata prepared for future integration
+4. **Statistics Dashboard**: Completion rate, productivity metrics
+5. **Additional Performance Optimizations**: Virtualization for large lists, Web Workers for heavy computations
 
 詳細は `/Users/yo_kuro/kanban-rust/NEXT_DEVELOPMENT_PLAN.md` を参照
 
@@ -289,8 +285,6 @@ npm run lint:fix
 ## Known Constraints
 
 - Tauri v1 (not v2) - uses older API patterns
-- Column reordering UI incomplete (GripVertical icon present but non-functional)
-- Title duplication exists (App.tsx header and KanbanBoard.tsx both show "Kanban Board")
 
 ## TDD
 
@@ -304,8 +298,8 @@ npm run lint:fix
 すべてのコード変更後に以下を**必ず実行**してください:
 
 1. **ビルド確認**: `npm run build` が成功すること
-2. **テスト確認**: `npm run test -- --run` が全パスすること (346 テスト)
-3. **E2E 確認**: `npm run test:e2e` がパスすること (24 テスト)
+2. **テスト確認**: `npm run test -- --run` が全パスすること (395 テスト)
+3. **E2E 確認**: `npm run test:e2e` がパスすること (32 テスト)
 4. **ESLint 確認**: `npm run lint` でエラーがないこと
 4. **画面表示確認**: アプリを起動して白い画面でないこと
 5. **コンソール確認**: ブラウザコンソールにエラーがないこと

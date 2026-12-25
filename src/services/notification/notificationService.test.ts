@@ -5,10 +5,6 @@ import {
   notifyDueToday,
   notifyOverdue,
   notifyRecurringTaskGenerated,
-  // 後方互換性テスト用
-  notifyOverdueTasks,
-  notifyUpcomingTasks,
-  showNotification,
 } from "./notificationService";
 import type { Task } from "@/types";
 
@@ -237,43 +233,6 @@ describe("notificationService", () => {
         title: "繰り返しタスクを生成しました",
         body: "日次レビュー (期限: 未設定)",
         icon: "icon.png",
-      });
-    });
-  });
-
-  // 後方互換性のテスト
-  describe("backward compatibility", () => {
-    it("notifyOverdueTasks()はnotifyOverdue()を呼び出す", async () => {
-      const tasks = [createMockTask("1", "タスク1")];
-
-      await notifyOverdueTasks(tasks);
-
-      expect(tauriNotification.sendNotification).toHaveBeenCalledWith({
-        title: "期限切れのタスク (1件)",
-        body: "タスクを確認してください",
-        icon: "icon.png",
-      });
-    });
-
-    it("notifyUpcomingTasks()は従来の動作を維持する", async () => {
-      const tasks = [createMockTask("1", "タスク1"), createMockTask("2", "タスク2")];
-
-      await notifyUpcomingTasks(tasks);
-
-      expect(tauriNotification.sendNotification).toHaveBeenCalledWith({
-        title: "期限が近いタスクが2件あります",
-        body: "タスク1\nタスク2",
-        icon: "icon.png",
-      });
-    });
-
-    it("showNotification()は通知を送信する", async () => {
-      await showNotification("テスト通知", { body: "テスト本文", icon: "test.png" });
-
-      expect(tauriNotification.sendNotification).toHaveBeenCalledWith({
-        title: "テスト通知",
-        body: "テスト本文",
-        icon: "test.png",
       });
     });
   });

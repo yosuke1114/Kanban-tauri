@@ -1,9 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import KanbanBoard from './KanbanBoard';
 import { useBoardStore } from '@/stores/useBoardStore';
-import type { Task, Column } from '@/types';
 import { resetStore, createMockTask, addTaskToStore, createMockMember, addMemberToStore } from '@/test-utils/mockStore';
 
 // useViewportSize モックのセットアップ
@@ -228,7 +226,7 @@ describe('KanbanBoard', () => {
       expect(screen.getByText('左右にスワイプしてカラムを切り替え')).toBeInTheDocument();
     });
 
-    it.skip('モバイルで最初のカラムが表示される', async () => {
+    it('モバイルで最初のカラムが表示される', async () => {
       const task = createMockTask({
         id: 'task-1',
         title: 'モバイルタスク',
@@ -292,7 +290,7 @@ describe('KanbanBoard', () => {
   });
 
   describe('サブタスク機能との連携', () => {
-    it.skip('サブタスクを持つタスクが正しく表示される', async () => {
+    it('サブタスクを持つタスクが正しく表示される', async () => {
       const task = createMockTask({
         id: 'task-with-subtasks',
         title: 'サブタスクありタスク',

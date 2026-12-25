@@ -17,6 +17,7 @@ import { useBoardStore } from "@/stores/useBoardStore";
 import { Trash2, UserPlus, Pencil, Check, X } from "lucide-react";
 import { INPUT_LIMITS, validateInput } from "@/constants/validation";
 import { COLOR_OPTIONS } from "@/constants/colors";
+import { isImeComposing } from "@/lib/keyboard";
 
 interface MemberManagerProps {
   open: boolean;
@@ -108,7 +109,16 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="sm:max-w-md rounded-lg border-border/50 shadow-apple-xl glass p-0">
+      <DialogContent
+        className="sm:max-w-md max-h-[90vh] overflow-y-auto rounded-lg border-border/50 shadow-apple-xl glass p-0"
+        onEscapeKeyDown={(e) => {
+          // 編集中のEscは編集の取り消しだけを行い、ダイアログは閉じない
+          if (editingMemberId) {
+            e.preventDefault();
+            handleCancelEdit();
+          }
+        }}
+      >
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border/50">
           <DialogTitle className="text-xl font-semibold tracking-tight">
             メンバー管理
@@ -140,6 +150,7 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                   placeholder="名前を入力"
                   maxLength={INPUT_LIMITS.MEMBER_NAME}
                   onKeyDown={(e) => {
+                    if (isImeComposing(e)) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       handleAddMember();
@@ -150,6 +161,7 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                   onClick={handleAddMember}
                   size="icon"
                   data-testid="add-member-button"
+                  aria-label="メンバーを追加"
                   disabled={!!memberNameError || !newMemberName.trim()}
                 >
                   <UserPlus size={20} />
@@ -198,6 +210,7 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                         {/* 名前編集 */}
                         <div className="flex-1 mx-2">
                           <Input
+                            aria-label="メンバー名"
                             value={editingName}
                             onChange={(e) => {
                               const value = e.target.value;
@@ -213,11 +226,9 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                             maxLength={INPUT_LIMITS.MEMBER_NAME}
                             autoFocus
                             onKeyDown={(e) => {
-                              if (e.key === "Enter") {
+                              if (e.key === "Enter" && !isImeComposing(e)) {
                                 e.preventDefault();
                                 handleSaveEdit();
-                              } else if (e.key === "Escape") {
-                                handleCancelEdit();
                               }
                             }}
                           />
@@ -232,6 +243,7 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                             variant="ghost"
                             size="icon"
                             onClick={handleSaveEdit}
+                            aria-label="変更を保存"
                             className="h-8 w-8 text-primary hover:bg-primary/10"
                             disabled={!!editNameError || !editingName.trim()}
                           >
@@ -241,6 +253,7 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                             variant="ghost"
                             size="icon"
                             onClick={handleCancelEdit}
+                            aria-label="編集をキャンセル"
                             className="h-8 w-8"
                           >
                             <X size={16} />
@@ -275,6 +288,7 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                             variant="ghost"
                             size="icon"
                             onClick={() => handleEditMember(member.id)}
+                            aria-label={`${member.name}を編集`}
                             className="h-8 w-8 hover:bg-muted"
                           >
                             <Pencil size={14} />
@@ -284,6 +298,7 @@ const MemberManager: React.FC<MemberManagerProps> = React.memo(({ open, onClose 
                             size="icon"
                             data-testid={`delete-member-${member.id}`}
                             onClick={() => handleDeleteMember(member.id, member.name)}
+                            aria-label={`${member.name}を削除`}
                             className="h-8 w-8 text-destructive"
                           >
                             <Trash2 size={16} />

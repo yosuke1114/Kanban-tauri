@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useCallback } from "react";
-import { useBoardStore, selectColumns, selectTags } from "@/stores/useBoardStore";
+import { useBoardStore, selectColumns, selectTags, selectTasks, selectIsFiltering } from "@/stores/useBoardStore";
 import { useFilteredTasks } from "@/hooks/useFilteredTasks";
-import { Task, SortField, SortDirection } from "@/types";
+import { SortField, SortDirection } from "@/types";
 import {
   Table,
   TableBody,
@@ -11,47 +11,57 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { format } from "date-fns";
-import { ja } from "date-fns/locale";
 import { ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import EditTaskDialog from "../task/EditTaskDialog";
-import {
-  PRIORITY_ORDER,
-  PRIORITY_LABELS,
-  PRIORITY_COLORS,
-} from "@/constants/priority";
-import { getDueDateColor } from "@/utils/dueDate";
+import { ColorChip } from "@/components/shared/ColorChip";
+import { PriorityBadge } from "@/components/shared/PriorityBadge";
+import { PRIORITY_ORDER } from "@/constants/priority";
+import { formatDueDate, getDueDateColorClass } from "@/utils/dueDate";
+import { isCompletedColumn } from "@/utils/column";
 
-// SortIconコンポーネントを外部に移動（パフォーマンス最適化）
-interface SortIconProps {
+interface SortableHeadProps {
   field: SortField;
+  label: string;
   sortField: SortField;
   sortDirection: SortDirection;
+  onSort: (field: SortField) => void;
 }
 
-const SortIcon: React.FC<SortIconProps> = React.memo(({ field, sortField, sortDirection }) => {
-  if (sortField !== field) {
-    return <ArrowUpDown size={14} className="ml-1 opacity-40" />;
-  }
-  return sortDirection === "asc" ? (
-    <ArrowUp size={14} className="ml-1" />
-  ) : (
-    <ArrowDown size={14} className="ml-1" />
+const SortableHead: React.FC<SortableHeadProps> = ({
+  field,
+  label,
+  sortField,
+  sortDirection,
+  onSort,
+}) => {
+  const isActive = sortField === field;
+  const Icon = !isActive ? ArrowUpDown : sortDirection === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead
+      aria-sort={!isActive ? "none" : sortDirection === "asc" ? "ascending" : "descending"}
+    >
+      <Button variant="ghost" size="sm" onClick={() => onSort(field)} className="h-8 px-2">
+        {label}
+        <Icon size={14} aria-hidden="true" className={isActive ? "ml-1" : "ml-1 opacity-40"} />
+      </Button>
+    </TableHead>
   );
-});
-
-SortIcon.displayName = "SortIcon";
+};
 
 const ListView: React.FC = React.memo(() => {
   const columns = useBoardStore(selectColumns);
   const members = useBoardStore((state) => state.members);
   const tags = useBoardStore(selectTags);
+  const tasks = useBoardStore(selectTasks);
+  const isFiltering = useBoardStore(selectIsFiltering);
 
   const filteredTasks = useFilteredTasks();
 
   const [sortField, setSortField] = useState<SortField>("createdAt");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
-  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const selectedTask = selectedTaskId ? tasks[selectedTaskId] : undefined;
 
   const handleSort = useCallback((field: SortField) => {
     if (sortField === field) {
@@ -73,12 +83,10 @@ const ListView: React.FC = React.memo(() => {
           return direction * (PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]);
         case "dueDate":
           if (!a.dueDate && !b.dueDate) return 0;
-          if (!a.dueDate) return direction;
-          if (!b.dueDate) return -direction;
-          return (
-            direction *
-            (new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime())
-          );
+          // 期限なしは並び順にかかわらず末尾に置く
+          if (!a.dueDate) return 1;
+          if (!b.dueDate) return -1;
+          return direction * a.dueDate.localeCompare(b.dueDate);
         case "createdAt":
           return (
             direction *
@@ -96,60 +104,44 @@ const ListView: React.FC = React.memo(() => {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleSort("title")}
-                  className="h-8 px-2"
-                >
-                  タスク
-                  <SortIcon field="title" sortField={sortField} sortDirection={sortDirection} />
-                </Button>
-              </TableHead>
-              <TableHead>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleSort("priority")}
-                  className="h-8 px-2"
-                >
-                  優先度
-                  <SortIcon field="priority" sortField={sortField} sortDirection={sortDirection} />
-                </Button>
-              </TableHead>
+              <SortableHead
+                field="title"
+                label="タスク"
+                sortField={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
+              <SortableHead
+                field="priority"
+                label="優先度"
+                sortField={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
               <TableHead>ステータス</TableHead>
-              <TableHead>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleSort("dueDate")}
-                  className="h-8 px-2"
-                >
-                  期限
-                  <SortIcon field="dueDate" sortField={sortField} sortDirection={sortDirection} />
-                </Button>
-              </TableHead>
+              <SortableHead
+                field="dueDate"
+                label="期限"
+                sortField={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
               <TableHead>担当者</TableHead>
               <TableHead>タグ</TableHead>
-              <TableHead>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleSort("createdAt")}
-                  className="h-8 px-2"
-                >
-                  作成日
-                  <SortIcon field="createdAt" sortField={sortField} sortDirection={sortDirection} />
-                </Button>
-              </TableHead>
+              <SortableHead
+                field="createdAt"
+                label="作成日"
+                sortField={sortField}
+                sortDirection={sortDirection}
+                onSort={handleSort}
+              />
             </TableRow>
           </TableHeader>
           <TableBody>
             {sortedTasks.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                  タスクがありません
+                  {isFiltering ? "条件に一致するタスクがありません" : "タスクがありません"}
                 </TableCell>
               </TableRow>
             ) : (
@@ -164,74 +156,60 @@ const ListView: React.FC = React.memo(() => {
                   <TableRow
                     key={task.id}
                     className="cursor-pointer hover:bg-muted/50"
-                    onClick={() => setSelectedTask(task)}
+                    onClick={() => setSelectedTaskId(task.id)}
                   >
-                    <TableCell className="font-medium max-w-xs">
-                      <div className="truncate">{task.title}</div>
+                    <TableCell className="font-medium min-w-[12rem] max-w-xs">
+                      {/* キーボードからも行を開けるようにボタンにする（クリックは行が受け取る） */}
+                      <button type="button" className="block w-full truncate text-left">
+                        {task.title}
+                      </button>
                       {task.description && (
                         <div className="text-sm text-muted-foreground truncate mt-1">
                           {task.description}
                         </div>
                       )}
                     </TableCell>
-                    <TableCell>
-                      <span
-                        className={`inline-flex px-2 py-1 rounded-full text-xs font-medium ${
-                          PRIORITY_COLORS[task.priority]
-                        }`}
-                      >
-                        {PRIORITY_LABELS[task.priority]}
-                      </span>
+                    <TableCell className="whitespace-nowrap">
+                      <PriorityBadge priority={task.priority} />
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       {column && (
-                        <span
-                          className="inline-flex px-2 py-1 rounded-md text-xs font-medium text-white"
-                          style={{ backgroundColor: column.color }}
-                        >
-                          {column.title}
-                        </span>
+                        <ColorChip color={column.color}>{column.title}</ColorChip>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       {task.dueDate ? (
-                        <span className={getDueDateColor(task.dueDate)}>
-                          {format(new Date(task.dueDate), "M/d (E)", {
-                            locale: ja,
-                          })}
+                        <span
+                          className={
+                            isCompletedColumn(column) ? "" : getDueDateColorClass(task.dueDate)
+                          }
+                        >
+                          {formatDueDate(task.dueDate)}
                         </span>
                       ) : (
                         <span className="text-muted-foreground">-</span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="min-w-[9rem]">
                       <div className="flex gap-1 flex-wrap">
                         {taskMembers.length > 0 ? (
                           taskMembers.map((member) => (
-                            <span
-                              key={member.id}
-                              className="inline-flex px-2 py-1 rounded-md text-xs font-medium text-white"
-                              style={{ backgroundColor: member.color }}
-                            >
+                            <ColorChip key={member.id} color={member.color}>
                               {member.name}
-                            </span>
+                            </ColorChip>
                           ))
                         ) : (
                           <span className="text-muted-foreground">-</span>
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="min-w-[9rem]">
                       <div className="flex gap-1 flex-wrap">
                         {taskTags.length > 0 ? (
                           taskTags.map((tag) => (
-                            <span
-                              key={tag.id}
-                              className="inline-flex px-2 py-1 rounded-md text-xs font-medium text-white"
-                              style={{ backgroundColor: tag.color }}
-                            >
+                            <ColorChip key={tag.id} color={tag.color}>
                               {tag.name}
-                            </span>
+                            </ColorChip>
                           ))
                         ) : (
                           <span className="text-muted-foreground">-</span>
@@ -239,7 +217,7 @@ const ListView: React.FC = React.memo(() => {
                       </div>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {format(new Date(task.createdAt), "M/d", { locale: ja })}
+                      {format(new Date(task.createdAt), "yyyy/M/d")}
                     </TableCell>
                   </TableRow>
                 );
@@ -250,11 +228,7 @@ const ListView: React.FC = React.memo(() => {
       </div>
 
       {selectedTask && (
-        <EditTaskDialog
-          task={selectedTask}
-          open={!!selectedTask}
-          onClose={() => setSelectedTask(null)}
-        />
+        <EditTaskDialog task={selectedTask} open onClose={() => setSelectedTaskId(null)} />
       )}
     </div>
   );

@@ -67,6 +67,14 @@ const tasks = useBoardStore((state) => state.boards[state.currentBoardId].tasks)
 
 ## 🟡 Medium（優先度：中）
 
+### Linuxで最新のRustを使うとビルドできない
+
+**発見日**: 2026-12-25
+**症状**: Rust 1.97 では依存ライブラリ `wry`（Tauri v1）のコンパイルに失敗する。1.85.0 ではビルドできる
+**補足**: macOS / Windows では未確認。リリース用ワークフローは最新の stable を使うため、失敗する場合はバージョンを固定する。根本的な解決は Tauri v2 への移行
+
+---
+
 ### Tauri v1開発モードで通知が表示されない
 
 **発見日**: 2026-02-03

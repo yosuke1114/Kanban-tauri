@@ -20,7 +20,7 @@
 #### コア技術
 - **React 18.2**: UI ライブラリ
 - **TypeScript 5.x**: 型安全な開発
-- **Vite 5.x**: 高速ビルドツール
+- **Vite 6.x**: 高速ビルドツール
 
 #### 状態管理
 - **Zustand 4.x**: 軽量でシンプルな状態管理
@@ -68,8 +68,8 @@
 ### 開発ツール
 
 #### テスト
-- **Vitest 2.x**: 高速ユニットテスト（346 テスト、カバレッジ 67%+）
-- **Playwright 1.x**: E2E テスト（24 テスト）
+- **Vitest 2.x**: 高速ユニットテスト（395 テスト）
+- **Playwright 1.x**: E2E テスト（32 テスト）
 - **Testing Library**: React コンポーネントテスト
 
 #### コード品質
@@ -107,6 +107,7 @@ kanban-rust/
 │   │   ├── priority.ts         # 優先度設定
 │   │   └── validation.ts       # バリデーションルール
 │   ├── hooks/                  # カスタムフック
+│   │   ├── useAppLifecycle.ts          # 起動・定期処理・別タブ同期
 │   │   ├── useDueDateNotifications.ts  # 通知機能
 │   │   ├── useFilteredTasks.ts         # フィルター処理
 │   │   ├── useKeyboardShortcuts.ts     # ショートカット
@@ -121,12 +122,15 @@ kanban-rust/
 │   ├── types/                  # TypeScript 型定義
 │   │   └── index.ts            # 共通型定義
 │   ├── utils/                  # ユーティリティ関数
-│   │   └── dueDate.ts          # 期限計算
+│   │   ├── column.ts           # 完了列の判定
+│   │   ├── dueDate.ts          # 期限計算
+│   │   └── task.ts             # 絞り込み・並び順
 │   ├── App.tsx                 # アプリケーションルート
 │   └── main.tsx                # エントリーポイント
 ├── src-tauri/                   # Tauri バックエンド（Rust）
 │   ├── src/
-│   │   └── main.rs             # Tauri メインプロセス
+│   │   ├── main.rs             # Tauri メインプロセス
+│   │   └── storage.rs          # 保存・バックアップ・復旧
 │   ├── Cargo.toml              # Rust 依存関係
 │   └── tauri.conf.json         # Tauri 設定
 ├── e2e/                        # E2E テスト
@@ -211,11 +215,12 @@ interface BoardStoreState {
 
 ```mermaid
 graph TD
-    A[App.tsx マウント] --> B[loadFromStorage]
-    B --> C[localStorage/FileSystem からデータ読み込み]
-    C --> D[generateRecurringTasks]
-    D --> E[期限切れタスクのクリーンアップ]
-    E --> F[UI レンダリング]
+    A[App.tsx マウント] --> B[useAppLifecycle: loadFromStorage]
+    B --> C[parseAppState で検証・正規化]
+    C -->|成功| D[storageStatus = ready]
+    D --> E[ゴミ箱の整理と繰り返しタスクの生成（以後1時間ごと）]
+    D --> F[UI レンダリング]
+    C -->|失敗| G[StorageErrorScreen: 保存を止めて復旧方法を選ぶ]
 ```
 
 ### タスク作成フロー
@@ -404,11 +409,22 @@ const SortableTaskCard = ({ task }) => {
 - 外部サーバーとの通信なし
 - トラッキング・分析ツールなし
 
+- データは平文で保存される（デスクトップ版のファイルは所有者だけが読める権限で作成。Unix系のみ）
+
+### 入力の検証
+
+- 保存データとインポートファイルは `parseAppState`（`src/services/storage/appState.ts`）で検証する
+- 色は `#rrggbb` だけを受け付け、`__proto__` などのキーは無視する。インポートは20MBまで
+
+### データ保護
+
+- デスクトップ版は一時ファイルに書いてから置き換え、1世代前を `.bak` に残す（`src-tauri/src/storage.rs`）
+- 読み込みに失敗した状態では `saveToStorage()` は何もしない。空の状態で上書きしないため
+
 ### Tauri セキュリティ
 
-- サンドボックス環境
-- IPC（Inter-Process Communication）による安全な通信
-- 必要最小限の権限のみ許可
+- allowlist は通知・保存ダイアログ・ファイル書き込みだけ。書き込めるのは、ユーザーがダイアログで選んだファイルに限られる
+- CSP で外部への接続・外部スクリプトを禁止する。Web版は本番ビルド時に `vite.config.ts` が同じ内容を埋め込む
 
 ---
 

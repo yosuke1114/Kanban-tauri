@@ -22,6 +22,8 @@ const shortcuts = [
     items: [
       { keys: [`${modKey}`, "K"], description: "検索フォーカス" },
       { keys: [`${modKey}`, "N"], description: "新規タスク作成" },
+      { keys: ["Enter"], description: "選択中のタスクを開く" },
+      { keys: ["Space"], description: "選択中のタスクを持ち上げる／置く（矢印キーで移動）" },
       { keys: ["Esc"], description: "ダイアログを閉じる" },
       { keys: [`${modKey}`, "/"], description: "ショートカット一覧表示" },
     ],
@@ -31,6 +33,7 @@ const shortcuts = [
     items: [
       { keys: [`${modKey}`, "1"], description: "カンバンビュー" },
       { keys: [`${modKey}`, "2"], description: "リストビュー" },
+      { keys: [`${modKey}`, "3"], description: "カレンダービュー" },
     ],
   },
   {
@@ -62,7 +65,7 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({
 }) => {
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="sm:max-w-2xl rounded-lg border-border/50 shadow-apple-xl glass">
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border-border/50 shadow-apple-xl glass">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <Keyboard size={24} className="text-primary" />

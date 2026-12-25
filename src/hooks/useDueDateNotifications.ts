@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useBoardStore } from "@/stores/useBoardStore";
 import {
   requestNotificationPermission,
@@ -7,182 +7,146 @@ import {
   notifyOverdue,
 } from "@/services/notification/notificationService";
 import { PRIORITY_ORDER } from "@/constants/priority";
-import { Task } from "@/types";
+import { isTauriApp } from "@/lib/platform";
+import { Board, NotificationSettings, Task } from "@/types";
+import { isCompletedColumn } from "@/utils/column";
+import { getDueDateStatus, toDateKey } from "@/utils/dueDate";
+import { isActiveTask } from "@/utils/task";
 
 /**
- * 最後に通知した日付を管理するステート
+ * 種類ごとに最後に通知した日付（YYYY-MM-DD）
  */
 interface NotificationState {
-  due24Hours: string | null; // ISO日付（日付のみ）
+  due24Hours: string | null;
   dueToday: string | null;
   overdue: string | null;
 }
 
 const NOTIFICATION_STATE_KEY = "notificationState";
+const CHECK_INTERVAL_MS = 60 * 1000;
+const NOTIFICATION_GAP_MS = 2000;
 
-/**
- * 優先度順にタスクをソート（urgent > high > medium > low）
- */
-const sortTasksByPriority = (tasks: Task[]): Task[] => {
-  return [...tasks].sort((a, b) => {
-    const priorityDiff = PRIORITY_ORDER[b.priority] - PRIORITY_ORDER[a.priority];
-    if (priorityDiff !== 0) return priorityDiff;
+const loadNotificationState = (): NotificationState => {
+  const empty: NotificationState = { due24Hours: null, dueToday: null, overdue: null };
+  try {
+    return { ...empty, ...JSON.parse(localStorage.getItem(NOTIFICATION_STATE_KEY) || "{}") };
+  } catch (error) {
+    console.error("通知ステートの読み込みに失敗しました:", error);
+    return empty;
+  }
+};
 
-    // 優先度が同じ場合は期限日でソート（早い順）
-    if (a.dueDate && b.dueDate) {
-      return new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime();
-    }
-    return 0;
-  });
+const saveNotificationState = (state: NotificationState) => {
+  try {
+    localStorage.setItem(NOTIFICATION_STATE_KEY, JSON.stringify(state));
+  } catch (error) {
+    console.error("通知ステートの保存に失敗しました:", error);
+  }
 };
 
 /**
- * 期限チェック・通知フック
- * 1分ごとに期限をチェックして適切なタイミングで通知を表示
+ * 優先度順にタスクをソート（urgent > high > medium > low）。同じ優先度なら期限が早い順
  */
-export function useDueDateNotifications() {
-  const tasks = useBoardStore((state) => state.boards[state.currentBoardId].tasks);
-  const notificationSettings = useBoardStore((state) => state.notificationSettings);
-  const lastNotifiedRef = useRef<NotificationState>({
-    due24Hours: null,
-    dueToday: null,
-    overdue: null,
+const sortTasksByPriority = (tasks: Task[]): Task[] =>
+  [...tasks].sort(
+    (a, b) =>
+      PRIORITY_ORDER[b.priority] - PRIORITY_ORDER[a.priority] ||
+      (a.dueDate ?? "").localeCompare(b.dueDate ?? "")
+  );
+
+/** 設定した通知時刻を過ぎているか。時刻ちょうどに起動していなくても、その日のうちに通知する */
+const isPastNotificationTime = (settings: NotificationSettings, now: Date): boolean =>
+  now.getHours() * 60 + now.getMinutes() >=
+  settings.deadlineNotificationHour * 60 + settings.deadlineNotificationMinute;
+
+/**
+ * 全ボードの未完了タスクを調べ、まだ今日通知していないものを通知する
+ */
+export async function checkDueDateNotifications(
+  boards: { [key: string]: Board },
+  settings: NotificationSettings,
+  now: Date = new Date()
+): Promise<void> {
+  if (!settings.enabled || !settings.deadlineNotificationsEnabled) return;
+  if (!isPastNotificationTime(settings, now)) return;
+
+  const today = toDateKey(now);
+  const state = loadNotificationState();
+
+  const openTasks = sortTasksByPriority(
+    Object.values(boards).flatMap((board) =>
+      Object.values(board.tasks).filter(
+        (task) =>
+          isActiveTask(task) &&
+          !!task.dueDate &&
+          !isCompletedColumn(board.columns[task.columnId] ?? { id: task.columnId, title: "" })
+      )
+    )
+  );
+  const daysUntilDue = (task: Task) => getDueDateStatus(task.dueDate)?.daysUntilDue ?? Infinity;
+
+  const candidates: Array<{
+    key: keyof NotificationState;
+    tasks: Task[];
+    notify: (tasks: Task[]) => Promise<void>;
+  }> = [
+    {
+      key: "due24Hours",
+      tasks: openTasks.filter((t) => daysUntilDue(t) === 1),
+      notify: notifyDueTomorrow,
+    },
+    {
+      key: "dueToday",
+      tasks: openTasks.filter((t) => daysUntilDue(t) === 0),
+      notify: notifyDueToday,
+    },
+    {
+      key: "overdue",
+      tasks: openTasks.filter((t) => daysUntilDue(t) < 0),
+      notify: notifyOverdue,
+    },
+  ];
+  const targets = candidates.filter((c) => c.tasks.length > 0 && state[c.key] !== today);
+  if (targets.length === 0) return;
+
+  // 送信中に次のチェックが走っても重複しないよう、送信前に記録する
+  targets.forEach((c) => {
+    state[c.key] = today;
   });
+  saveNotificationState(state);
 
-  // localStorageから最後の通知日時を読み込み
-  useEffect(() => {
-    const savedState = localStorage.getItem(NOTIFICATION_STATE_KEY);
-    if (savedState) {
-      try {
-        lastNotifiedRef.current = JSON.parse(savedState);
-      } catch (error) {
-        console.error("通知ステートの読み込みに失敗しました:", error);
-      }
+  for (const [index, target] of targets.entries()) {
+    if (index > 0) {
+      await new Promise((resolve) => setTimeout(resolve, NOTIFICATION_GAP_MS));
     }
-  }, []);
+    await target.notify(target.tasks);
+  }
+}
 
-  // 通知権限をリクエスト（初回のみ、設定が有効な場合のみ）
+/**
+ * 期限チェック・通知フック
+ * 1分ごとに期限をチェックし、設定時刻を過ぎたら1日1回だけ通知する
+ */
+export function useDueDateNotifications(ready = true) {
+  const notificationsEnabled = useBoardStore((state) => state.notificationSettings.enabled);
+
+  // ブラウザは操作なしの権限要求を嫌うため、起動時の要求はデスクトップ版だけで行う
+  // （Web版では通知設定の「通知をテスト」から許可できる）
   useEffect(() => {
-    if (notificationSettings.enabled) {
+    if (ready && notificationsEnabled && isTauriApp()) {
       requestNotificationPermission();
     }
-  }, [notificationSettings.enabled]);
+  }, [ready, notificationsEnabled]);
 
-  // 定期チェック（1分ごと）
   useEffect(() => {
-    // 通知が無効な場合は何もしない
-    if (!notificationSettings.enabled) return;
+    if (!ready || !notificationsEnabled) return;
 
-    const checkNotifications = async () => {
-      const now = new Date();
-      const currentMinute = now.getMinutes();
-      const today = now.toISOString().split("T")[0];
-
-      // activeなタスクのみ対象（削除済み・アーカイブ済みを除外）
-      const allTasks = Object.values(tasks).filter(
-        (task) =>
-          (!task.status || task.status === "active") &&
-          task.columnId !== "done" &&
-          task.dueDate
-      );
-
-      if (allTasks.length === 0) {
-        return;
-      }
-
-      // 通知対象のタスクを収集
-      const tomorrow = new Date(now);
-      tomorrow.setDate(tomorrow.getDate() + 1);
-      const tomorrowStr = tomorrow.toISOString().split("T")[0];
-
-      // 期限24時間前のタスク
-      const tasksDueTomorrow = sortTasksByPriority(
-        allTasks.filter((task) => task.dueDate === tomorrowStr)
-      );
-
-      // 期限当日のタスク
-      const tasksDueToday = sortTasksByPriority(
-        allTasks.filter((task) => task.dueDate === today)
-      );
-
-      // 期限超過のタスク
-      const tasksOverdue = sortTasksByPriority(
-        allTasks.filter((task) => task.dueDate! < today)
-      );
-
-      // 通知を送信（複数ある場合は2秒間隔）
-      const notifications: Array<() => Promise<void>> = [];
-
-      // 期限関連の通知が有効で、設定時刻にマッチした場合のみ通知
-      if (notificationSettings.deadlineNotificationsEnabled) {
-        // 分が一致すれば通知（1分刻みで設定可能）
-        const isTimeMatch = currentMinute === notificationSettings.deadlineNotificationMinute;
-
-        if (isTimeMatch) {
-          // 期限24時間前の通知
-          if (
-            tasksDueTomorrow.length > 0 &&
-            lastNotifiedRef.current.due24Hours !== today
-          ) {
-            notifications.push(async () => {
-              await notifyDueTomorrow(tasksDueTomorrow);
-              lastNotifiedRef.current.due24Hours = today;
-            });
-          }
-
-          // 期限当日の通知
-          if (
-            tasksDueToday.length > 0 &&
-            lastNotifiedRef.current.dueToday !== today
-          ) {
-            notifications.push(async () => {
-              await notifyDueToday(tasksDueToday);
-              lastNotifiedRef.current.dueToday = today;
-            });
-          }
-
-          // 期限超過の通知
-          if (
-            tasksOverdue.length > 0 &&
-            lastNotifiedRef.current.overdue !== today
-          ) {
-            notifications.push(async () => {
-              await notifyOverdue(tasksOverdue);
-              lastNotifiedRef.current.overdue = today;
-            });
-          }
-        }
-      }
-
-      // 通知を順次送信（2秒間隔）
-      if (notifications.length > 0) {
-        for (let i = 0; i < notifications.length; i++) {
-          await notifications[i]();
-
-          // 最後の通知でなければ2秒待つ
-          if (i < notifications.length - 1) {
-            await new Promise((resolve) => setTimeout(resolve, 2000));
-          }
-        }
-
-        // localStorageに保存
-        try {
-          localStorage.setItem(
-            NOTIFICATION_STATE_KEY,
-            JSON.stringify(lastNotifiedRef.current)
-          );
-        } catch (error) {
-          console.error("通知ステートの保存に失敗しました:", error);
-        }
-      }
+    const check = () => {
+      const { boards, notificationSettings } = useBoardStore.getState();
+      void checkDueDateNotifications(boards, notificationSettings);
     };
-
-    // 初回チェック
-    checkNotifications();
-
-    // 1分ごとにチェック
-    const interval = setInterval(checkNotifications, 60 * 1000);
-
+    check();
+    const interval = setInterval(check, CHECK_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [tasks, notificationSettings]);
+  }, [ready, notificationsEnabled]);
 }

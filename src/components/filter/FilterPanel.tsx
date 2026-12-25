@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback } from "react";
+import React, { useMemo } from "react";
 import { useBoardStore, selectTags } from "@/stores/useBoardStore";
 import { Button } from "@/components/ui/button";
 import {
@@ -8,10 +8,19 @@ import {
 } from "@/components/ui/popover";
 import { Filter, X } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
-import { Priority } from "@/types";
 import { PRIORITY_OPTIONS } from "@/constants/priority";
+import { ToggleChip } from "@/components/shared/ColorChip";
+import { countActiveFilters } from "@/utils/task";
 
-export const FilterPanel = React.memo(() => {
+interface FilterPanelProps {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}
+
+const toggle = <T,>(items: T[], item: T): T[] =>
+  items.includes(item) ? items.filter((i) => i !== item) : [...items, item];
+
+export const FilterPanel = React.memo<FilterPanelProps>(({ open, onOpenChange }) => {
   const filters = useBoardStore((state) => state.filters);
   const setFilters = useBoardStore((state) => state.setFilters);
   const clearFilters = useBoardStore((state) => state.clearFilters);
@@ -25,57 +34,31 @@ export const FilterPanel = React.memo(() => {
 
   const allTags = useMemo(() => Object.values(tags), [tags]);
 
-  // フィルターがアクティブかどうかを直接計算
-  const hasActiveFilters =
-    filters.tagIds.length > 0 ||
-    filters.assigneeIds.length > 0 ||
-    filters.priorities.length > 0;
-
-  const toggleTag = useCallback((tagId: string) => {
-    const newTagIds = filters.tagIds.includes(tagId)
-      ? filters.tagIds.filter((id) => id !== tagId)
-      : [...filters.tagIds, tagId];
-    setFilters({ tagIds: newTagIds });
-  }, [filters.tagIds, setFilters]);
-
-  const toggleAssignee = useCallback((assigneeId: string) => {
-    const newAssigneeIds = filters.assigneeIds.includes(assigneeId)
-      ? filters.assigneeIds.filter((id) => id !== assigneeId)
-      : [...filters.assigneeIds, assigneeId];
-    setFilters({ assigneeIds: newAssigneeIds });
-  }, [filters.assigneeIds, setFilters]);
-
-  const togglePriority = useCallback((priority: Priority) => {
-    const newPriorities = filters.priorities.includes(priority)
-      ? filters.priorities.filter((p) => p !== priority)
-      : [...filters.priorities, priority];
-    setFilters({ priorities: newPriorities });
-  }, [filters.priorities, setFilters]);
+  const activeCount = countActiveFilters(filters);
 
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <Button
-          variant={hasActiveFilters ? "default" : "outline"}
+          variant={activeCount > 0 ? "default" : "outline"}
           size="sm"
           className="relative rounded-lg transition-apple"
+          aria-label={activeCount > 0 ? `フィルター（${activeCount}件適用中）` : "フィルター"}
         >
-          <Filter size={16} className="mr-2" />
-          フィルター
-          {hasActiveFilters && (
-            <span className="ml-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary-foreground text-xs font-semibold text-primary">
-              {filters.tagIds.length +
-                filters.assigneeIds.length +
-                filters.priorities.length}
+          <Filter size={16} className="lg:mr-2" />
+          <span className="hidden lg:inline">フィルター</span>
+          {activeCount > 0 && (
+            <span className="ml-1.5 flex h-5 min-w-5 px-1 items-center justify-center rounded-full bg-primary-foreground text-xs font-semibold text-primary">
+              {activeCount}
             </span>
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80" align="end">
+      <PopoverContent aria-label="フィルター" className="w-80 max-w-[calc(100vw-1rem)] max-h-[70vh] overflow-y-auto" align="end">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h4 className="font-semibold text-sm">フィルター</h4>
-            {hasActiveFilters && (
+            {activeCount > 0 && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -91,8 +74,8 @@ export const FilterPanel = React.memo(() => {
           <Separator />
 
           {/* タグフィルター */}
-          <div>
-            <label className="text-sm font-medium mb-2 block">タグ</label>
+          <div role="group" aria-label="タグ">
+            <p className="text-sm font-medium mb-2">タグ</p>
             {allTags.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 タグがありません
@@ -100,21 +83,14 @@ export const FilterPanel = React.memo(() => {
             ) : (
               <div className="flex flex-wrap gap-2">
                 {allTags.map((tag) => (
-                  <button
+                  <ToggleChip
                     key={tag.id}
-                    onClick={() => toggleTag(tag.id)}
-                    className={`px-2 py-1 rounded-md text-xs font-medium transition-all ${
-                      filters.tagIds.includes(tag.id)
-                        ? "ring-2 ring-primary"
-                        : "opacity-60 hover:opacity-100"
-                    }`}
-                    style={{
-                      backgroundColor: tag.color,
-                      color: "#fff",
-                    }}
+                    color={tag.color}
+                    pressed={filters.tagIds.includes(tag.id)}
+                    onToggle={() => setFilters({ tagIds: toggle(filters.tagIds, tag.id) })}
                   >
                     {tag.name}
-                  </button>
+                  </ToggleChip>
                 ))}
               </div>
             )}
@@ -123,8 +99,8 @@ export const FilterPanel = React.memo(() => {
           <Separator />
 
           {/* 担当者フィルター */}
-          <div>
-            <label className="text-sm font-medium mb-2 block">担当者</label>
+          <div role="group" aria-label="担当者">
+            <p className="text-sm font-medium mb-2">担当者</p>
             {activeMembers.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 メンバーがいません
@@ -132,21 +108,16 @@ export const FilterPanel = React.memo(() => {
             ) : (
               <div className="flex flex-wrap gap-2">
                 {activeMembers.map((member) => (
-                  <button
+                  <ToggleChip
                     key={member.id}
-                    onClick={() => toggleAssignee(member.id)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                      filters.assigneeIds.includes(member.id)
-                        ? "ring-2 ring-primary"
-                        : "opacity-60 hover:opacity-100"
-                    }`}
-                    style={{
-                      backgroundColor: member.color,
-                      color: "#fff",
-                    }}
+                    color={member.color}
+                    pressed={filters.assigneeIds.includes(member.id)}
+                    onToggle={() =>
+                      setFilters({ assigneeIds: toggle(filters.assigneeIds, member.id) })
+                    }
                   >
                     {member.name}
-                  </button>
+                  </ToggleChip>
                 ))}
               </div>
             )}
@@ -155,13 +126,15 @@ export const FilterPanel = React.memo(() => {
           <Separator />
 
           {/* 優先度フィルター */}
-          <div>
-            <label className="text-sm font-medium mb-2 block">優先度</label>
+          <div role="group" aria-label="優先度">
+            <p className="text-sm font-medium mb-2">優先度</p>
             <div className="flex flex-wrap gap-2">
               {PRIORITY_OPTIONS.map(({ value, label }) => (
                 <button
                   key={value}
-                  onClick={() => togglePriority(value)}
+                  type="button"
+                  aria-pressed={filters.priorities.includes(value)}
+                  onClick={() => setFilters({ priorities: toggle(filters.priorities, value) })}
                   className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-all ${
                     filters.priorities.includes(value)
                       ? "bg-primary text-primary-foreground border-primary"

@@ -18,8 +18,10 @@ import {
 } from "@/components/ui/select";
 import { useBoardStore } from "@/stores/useBoardStore";
 import { Bell, BellOff, Clock, Info } from "lucide-react";
-import { sendNotification } from "@tauri-apps/api/notification";
+import { sendTestNotification } from "@/services/notification/notificationService";
 import { toast } from "@/hooks/use-toast";
+
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => i);
 
 interface NotificationSettingsDialogProps {
   open: boolean;
@@ -35,50 +37,31 @@ export const NotificationSettingsDialog: React.FC<NotificationSettingsDialogProp
     (state) => state.updateNotificationSettings
   );
 
-  // テスト通知を送信
   const handleTestNotification = async () => {
-    try {
-      await sendNotification({
-        title: "テスト通知",
-        body: "通知が正しく設定されています",
-        icon: "icon.png",
-      });
+    if (await sendTestNotification()) {
       toast({
         title: "テスト通知を送信しました",
         description: "通知が表示されていることを確認してください",
       });
-    } catch (error) {
-      console.error("テスト通知の送信に失敗しました:", error);
+    } else {
       toast({
-        title: "通知の送信に失敗しました",
-        description: "通知権限を確認してください",
+        title: "通知を送信できませんでした",
+        description: "OSやブラウザの設定で、このアプリの通知を許可してください",
         variant: "destructive",
       });
     }
   };
 
-  // デバッグ用：実際の期限通知をテスト
-  const handleTestDeadlineNotification = async () => {
-    try {
-      // 強制的に通知状態をクリア
-      localStorage.removeItem("notificationState");
-
-      toast({
-        title: "期限通知をテストします",
-        description: "次の1分間のチェック時に通知が送信されます",
-      });
-    } catch (error) {
-      console.error("テストの準備に失敗しました:", error);
-    }
-  };
-
-  // 時刻選択肢（0-23時）
-  const hourOptions = Array.from({ length: 24 }, (_, i) => i);
-  // 分選択肢（1分刻み - デバッグ用）
-  const minuteOptions = Array.from({ length: 60 }, (_, i) => i);
+  // 5分刻み。以前に1分刻みで設定した値も選択肢に残す
+  const minuteOptions = Array.from(
+    new Set([
+      ...Array.from({ length: 12 }, (_, i) => i * 5),
+      notificationSettings.deadlineNotificationMinute,
+    ])
+  ).sort((a, b) => a - b);
 
   return (
-    <Dialog open={open} onOpenChange={onClose}>
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
       <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl">
@@ -149,11 +132,11 @@ export const NotificationSettingsDialog: React.FC<NotificationSettingsDialogProp
                           })
                         }
                       >
-                        <SelectTrigger className="w-32 h-12 text-xl">
+                        <SelectTrigger aria-label="時" className="w-24">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {hourOptions.map((hour) => (
+                          {HOUR_OPTIONS.map((hour) => (
                             <SelectItem key={hour} value={String(hour)}>
                               {String(hour).padStart(2, "0")}
                             </SelectItem>
@@ -169,7 +152,7 @@ export const NotificationSettingsDialog: React.FC<NotificationSettingsDialogProp
                           })
                         }
                       >
-                        <SelectTrigger className="w-32 h-12 text-xl">
+                        <SelectTrigger aria-label="分" className="w-24">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -230,14 +213,6 @@ export const NotificationSettingsDialog: React.FC<NotificationSettingsDialogProp
                 >
                   <Bell size={18} className="mr-2" />
                   通知をテスト
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={handleTestDeadlineNotification}
-                  className="w-full h-12"
-                >
-                  <Bell size={18} className="mr-2" />
-                  期限通知をテスト（次の1分後）
                 </Button>
               </div>
             </div>

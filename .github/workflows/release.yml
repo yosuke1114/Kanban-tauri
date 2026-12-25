@@ -50,7 +50,7 @@ jobs:
           files: |
             src-tauri/target/release/bundle/dmg/*.dmg
             src-tauri/target/release/bundle/macos/*.app.tar.gz
-          body_path: README_BETA.md
+          body_path: CHANGELOG.md
           draft: false
           prerelease: true
 
@@ -70,6 +70,6 @@ jobs:
           files: |
             src-tauri/target/release/bundle/msi/*.msi
             src-tauri/target/release/bundle/nsis/*.exe
-          body_path: README_BETA.md
+          body_path: CHANGELOG.md
           draft: false
           prerelease: true

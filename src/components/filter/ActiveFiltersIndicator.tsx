@@ -1,7 +1,27 @@
-import { useBoardStore, selectTags } from "@/stores/useBoardStore";
+import React from "react";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Priority } from "@/types";
+import { PRIORITY_LABELS } from "@/constants/priority";
+import { getReadableTextColor } from "@/lib/color";
+import { useBoardStore, selectTags } from "@/stores/useBoardStore";
+import { countActiveFilters } from "@/utils/task";
+
+const FilterChip: React.FC<{ label: string; color?: string; onRemove: () => void }> = ({
+  label,
+  color,
+  onRemove,
+}) => (
+  <button
+    type="button"
+    onClick={onRemove}
+    aria-label={`「${label}」の絞り込みを解除`}
+    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium bg-primary text-primary-foreground hover:opacity-80"
+    style={color ? { backgroundColor: color, color: getReadableTextColor(color) } : undefined}
+  >
+    {label}
+    <X size={12} aria-hidden="true" />
+  </button>
+);
 
 export function ActiveFiltersIndicator() {
   const filters = useBoardStore((state) => state.filters);
@@ -10,97 +30,53 @@ export function ActiveFiltersIndicator() {
   const members = useBoardStore((state) => state.members);
   const tags = useBoardStore(selectTags);
 
-  // フィルターがアクティブかどうかを直接計算
-  const hasActiveFilters =
-    filters.tagIds.length > 0 ||
-    filters.assigneeIds.length > 0 ||
-    filters.priorities.length > 0;
+  if (countActiveFilters(filters) === 0) return null;
 
-  if (!hasActiveFilters) {
-    return null;
-  }
-
-  const priorityLabels: Record<Priority, string> = {
-    low: "低",
-    medium: "中",
-    high: "高",
-    urgent: "緊急",
-  };
-
-  const removeTag = (tagId: string) => {
-    setFilters({ tagIds: filters.tagIds.filter((id) => id !== tagId) });
-  };
-
-  const removeAssignee = (assigneeId: string) => {
-    setFilters({
-      assigneeIds: filters.assigneeIds.filter((id) => id !== assigneeId),
-    });
-  };
-
-  const removePriority = (priority: Priority) => {
-    setFilters({
-      priorities: filters.priorities.filter((p) => p !== priority),
-    });
-  };
+  const { tagIds, assigneeIds, priorities } = filters;
 
   return (
     <div className="flex items-center gap-2 px-4 py-2 bg-muted/50 border-b">
-      <span className="text-sm font-medium text-muted-foreground">
-        アクティブなフィルター:
-      </span>
+      <span className="text-sm font-medium text-muted-foreground shrink-0">絞り込み中:</span>
       <div className="flex flex-wrap gap-2 flex-1">
-        {filters.tagIds.map((tagId) => {
-          const tag = tags[tagId];
-          if (!tag) return null;
-          return (
-            <button
-              key={tagId}
-              onClick={() => removeTag(tagId)}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium group hover:opacity-80 transition-opacity"
-              style={{
-                backgroundColor: tag.color,
-                color: "#fff",
-              }}
-            >
-              {tag.name}
-              <X size={12} className="group-hover:scale-110 transition-transform" />
-            </button>
-          );
-        })}
-        {filters.assigneeIds.map((assigneeId) => {
-          const member = members[assigneeId];
-          if (!member) return null;
-          return (
-            <button
-              key={assigneeId}
-              onClick={() => removeAssignee(assigneeId)}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium group hover:opacity-80 transition-opacity"
-              style={{
-                backgroundColor: member.color,
-                color: "#fff",
-              }}
-            >
-              {member.name}
-              <X size={12} className="group-hover:scale-110 transition-transform" />
-            </button>
-          );
-        })}
-        {filters.priorities.map((priority) => (
-          <button
+        {tagIds.map(
+          (id) =>
+            tags[id] && (
+              <FilterChip
+                key={id}
+                label={tags[id].name}
+                color={tags[id].color}
+                onRemove={() => setFilters({ tagIds: tagIds.filter((t) => t !== id) })}
+              />
+            )
+        )}
+        {assigneeIds.map(
+          (id) =>
+            members[id] && (
+              <FilterChip
+                key={id}
+                label={members[id].name}
+                color={members[id].color}
+                onRemove={() =>
+                  setFilters({ assigneeIds: assigneeIds.filter((a) => a !== id) })
+                }
+              />
+            )
+        )}
+        {priorities.map((priority) => (
+          <FilterChip
             key={priority}
-            onClick={() => removePriority(priority)}
-            className="inline-flex items-center gap-1 px-2 py-1 bg-primary text-primary-foreground rounded-md text-xs font-medium group hover:opacity-80 transition-opacity"
-          >
-            {priorityLabels[priority]}
-            <X size={12} className="group-hover:scale-110 transition-transform" />
-          </button>
+            label={PRIORITY_LABELS[priority]}
+            onRemove={() =>
+              setFilters({ priorities: priorities.filter((p) => p !== priority) })
+            }
+          />
         ))}
       </div>
       <Button
         variant="ghost"
         size="sm"
         onClick={clearFilters}
-        className="h-7 px-2 text-xs"
+        className="h-7 px-2 text-xs shrink-0"
       >
         すべてクリア
       </Button>

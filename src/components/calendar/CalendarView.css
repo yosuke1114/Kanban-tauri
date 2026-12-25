@@ -1,0 +1,61 @@
+.calendar-apple {
+  --rdp-day-width: 40px;
+  --rdp-day-height: 40px;
+  --rdp-day_button-width: 38px;
+  --rdp-day_button-height: 38px;
+  --rdp-accent-color: hsl(var(--primary));
+  --rdp-accent-background-color: hsl(var(--primary) / 0.1);
+}
+
+@media (min-width: 640px) {
+  .calendar-apple {
+    --rdp-day-width: 46px;
+    --rdp-day-height: 46px;
+    --rdp-day_button-width: 44px;
+    --rdp-day_button-height: 44px;
+  }
+}
+
+.calendar-apple .rdp-day_button:hover {
+  background-color: hsl(var(--muted));
+}
+
+.calendar-apple .rdp-selected {
+  font-size: inherit;
+}
+
+.calendar-apple .rdp-selected .rdp-day_button {
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+/* タスクがある日の印。期限切れの未完了タスクがある日は赤 */
+.calendar-apple .has-tasks {
+  position: relative;
+}
+
+.calendar-apple .has-tasks::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: hsl(var(--primary));
+  pointer-events: none;
+}
+
+.calendar-apple .overdue-date {
+  color: hsl(var(--destructive));
+  font-weight: 600;
+}
+
+.calendar-apple .overdue-date::after {
+  background-color: hsl(var(--destructive));
+}
+
+.calendar-apple .rdp-selected.has-tasks::after {
+  background-color: hsl(var(--primary-foreground));
+}

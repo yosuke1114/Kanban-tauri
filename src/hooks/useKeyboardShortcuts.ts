@@ -1,12 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { isImeComposing } from "@/lib/keyboard";
 
 interface KeyboardShortcutsConfig {
   onSearch?: () => void;
   onNewTask?: () => void;
-  onEscape?: () => void;
   onShowShortcuts?: () => void;
   onSwitchToKanban?: () => void;
   onSwitchToList?: () => void;
+  onSwitchToCalendar?: () => void;
   onOpenMembers?: () => void;
   onOpenTags?: () => void;
   onOpenColumns?: () => void;
@@ -14,95 +15,66 @@ interface KeyboardShortcutsConfig {
   onClearFilters?: () => void;
 }
 
+/** ダイアログが開いているか（フィルターなどのポップオーバーは含めない） */
+const isDialogOpen = (): boolean =>
+  Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+    (el) => !el.closest("[data-radix-popper-content-wrapper]")
+  );
+
+const isMac = (): boolean => navigator.platform.toUpperCase().includes("MAC");
+
+const findAction = (e: KeyboardEvent, config: KeyboardShortcutsConfig) => {
+  const key = e.key.toLowerCase();
+  if (e.shiftKey) {
+    return key === "c" ? config.onClearFilters : undefined;
+  }
+  switch (key) {
+    case "k":
+      return config.onSearch;
+    case "n":
+      return config.onNewTask;
+    case "/":
+      return config.onShowShortcuts;
+    case "1":
+      return config.onSwitchToKanban;
+    case "2":
+      return config.onSwitchToList;
+    case "3":
+      return config.onSwitchToCalendar;
+    case "m":
+      return config.onOpenMembers;
+    case "t":
+      return config.onOpenTags;
+    case "l":
+      return config.onOpenColumns;
+    case "f":
+      return config.onToggleFilter;
+  }
+};
+
 /**
- * Apple風キーボードショートカットフック
- * macOS: Cmd+K (検索), Cmd+N (新規タスク), Escape (閉じる)
- * Windows/Linux: Ctrl+K, Ctrl+N, Escape
+ * キーボードショートカットフック（macOS: Cmd、Windows/Linux: Ctrl と組み合わせる）
+ * 編集中の内容を失わないよう、ダイアログを開いている間は動作しない。
  */
 export const useKeyboardShortcuts = (config: KeyboardShortcutsConfig) => {
+  const configRef = useRef(config);
+  useEffect(() => {
+    configRef.current = config;
+  });
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
-      const modifierKey = isMac ? e.metaKey : e.ctrlKey;
+      const modifierPressed = isMac() ? e.metaKey : e.ctrlKey;
+      if (!modifierPressed || e.altKey || isImeComposing(e)) return;
 
-      // Cmd/Ctrl + K: 検索フォーカス
-      if (modifierKey && e.key === "k") {
-        e.preventDefault();
-        config.onSearch?.();
-        return;
-      }
+      const action = findAction(e, configRef.current);
+      if (!action) return;
 
-      // Cmd/Ctrl + N: 新規タスク
-      if (modifierKey && e.key === "n") {
-        e.preventDefault();
-        config.onNewTask?.();
-        return;
-      }
-
-      // Cmd/Ctrl + /: ショートカット一覧表示
-      if (modifierKey && e.key === "/") {
-        e.preventDefault();
-        config.onShowShortcuts?.();
-        return;
-      }
-
-      // Cmd/Ctrl + 1: カンバンビュー
-      if (modifierKey && e.key === "1") {
-        e.preventDefault();
-        config.onSwitchToKanban?.();
-        return;
-      }
-
-      // Cmd/Ctrl + 2: リストビュー
-      if (modifierKey && e.key === "2") {
-        e.preventDefault();
-        config.onSwitchToList?.();
-        return;
-      }
-
-      // Cmd/Ctrl + M: メンバー管理
-      if (modifierKey && e.key === "m") {
-        e.preventDefault();
-        config.onOpenMembers?.();
-        return;
-      }
-
-      // Cmd/Ctrl + T: タグ管理
-      if (modifierKey && e.key === "t") {
-        e.preventDefault();
-        config.onOpenTags?.();
-        return;
-      }
-
-      // Cmd/Ctrl + L: 列の管理
-      if (modifierKey && e.key === "l") {
-        e.preventDefault();
-        config.onOpenColumns?.();
-        return;
-      }
-
-      // Cmd/Ctrl + F: フィルターパネル切り替え
-      if (modifierKey && e.key === "f") {
-        e.preventDefault();
-        config.onToggleFilter?.();
-        return;
-      }
-
-      // Cmd/Ctrl + Shift + C: フィルタークリア
-      if (modifierKey && e.shiftKey && e.key === "C") {
-        e.preventDefault();
-        config.onClearFilters?.();
-        return;
-      }
-
-      // Escape: モーダル/ダイアログを閉じる
-      if (e.key === "Escape") {
-        config.onEscape?.();
-        return;
-      }
+      e.preventDefault();
+      if (!isDialogOpen()) action();
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [config]);
+  }, []);
 };

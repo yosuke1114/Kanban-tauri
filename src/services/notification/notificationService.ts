@@ -1,21 +1,37 @@
 import { isPermissionGranted, requestPermission, sendNotification } from "@tauri-apps/api/notification";
-import { Task, Priority } from "@/types";
+import { Task } from "@/types";
+import { PRIORITY_LABELS } from "@/constants/priority";
+import { isTauriApp } from "@/lib/platform";
 
-/**
- * 優先度ラベルマッピング
- */
-const PRIORITY_LABELS: Record<Priority, string> = {
-  low: "低",
-  medium: "中",
-  high: "高",
-  urgent: "緊急",
-};
+/** 例外を握りつぶさずログに残し、通知の失敗でアプリの処理を止めない */
+async function send(title: string, body: string): Promise<boolean> {
+  try {
+    await sendNotification({ title, body, icon: "icon.png" });
+    return true;
+  } catch (error) {
+    console.error("通知の送信に失敗しました:", error);
+    return false;
+  }
+}
+
+/** 先頭3件のタスクを箇条書きにする */
+const formatTaskList = (tasks: Task[]): string =>
+  tasks
+    .slice(0, 3)
+    .map((t) => `- ${t.title} (優先度: ${PRIORITY_LABELS[t.priority]})`)
+    .join("\n");
 
 /**
  * 通知権限を確認・要求
  */
 export async function requestNotificationPermission(): Promise<boolean> {
   try {
+    // Web版ではTauriのAPIが権限確認に失敗するため、ブラウザのAPIを直接使う
+    if (!isTauriApp()) {
+      if (typeof Notification === "undefined") return false;
+      return (await Notification.requestPermission()) === "granted";
+    }
+
     let permissionGranted = await isPermissionGranted();
 
     if (!permissionGranted) {
@@ -37,20 +53,7 @@ export async function notifyDueTomorrow(tasks: Task[]): Promise<void> {
   if (tasks.length === 0) return;
 
   const title = `明日が期限のタスク (${tasks.length}件)`;
-  const body = tasks
-    .slice(0, 3)
-    .map((t) => `- ${t.title} (優先度: ${PRIORITY_LABELS[t.priority]})`)
-    .join("\n");
-
-  try {
-    await sendNotification({
-      title,
-      body,
-      icon: "icon.png",
-    });
-  } catch (error) {
-    console.error("通知の送信に失敗しました:", error);
-  }
+  await send(title, formatTaskList(tasks));
 }
 
 /**
@@ -60,20 +63,7 @@ export async function notifyDueToday(tasks: Task[]): Promise<void> {
   if (tasks.length === 0) return;
 
   const title = `今日が期限のタスク (${tasks.length}件)`;
-  const body = tasks
-    .slice(0, 3)
-    .map((t) => `- ${t.title} (優先度: ${PRIORITY_LABELS[t.priority]})`)
-    .join("\n");
-
-  try {
-    await sendNotification({
-      title,
-      body,
-      icon: "icon.png",
-    });
-  } catch (error) {
-    console.error("通知の送信に失敗しました:", error);
-  }
+  await send(title, formatTaskList(tasks));
 }
 
 /**
@@ -83,17 +73,7 @@ export async function notifyOverdue(tasks: Task[]): Promise<void> {
   if (tasks.length === 0) return;
 
   const title = `期限切れのタスク (${tasks.length}件)`;
-  const body = "タスクを確認してください";
-
-  try {
-    await sendNotification({
-      title,
-      body,
-      icon: "icon.png",
-    });
-  } catch (error) {
-    console.error("通知の送信に失敗しました:", error);
-  }
+  await send(title, "タスクを確認してください");
 }
 
 /**
@@ -102,68 +82,13 @@ export async function notifyOverdue(tasks: Task[]): Promise<void> {
 export async function notifyRecurringTaskGenerated(task: Task): Promise<void> {
   const title = "繰り返しタスクを生成しました";
   const body = `${task.title} (期限: ${task.dueDate || "未設定"})`;
-
-  try {
-    await sendNotification({
-      title,
-      body,
-      icon: "icon.png",
-    });
-  } catch (error) {
-    console.error("通知の送信に失敗しました:", error);
-  }
+  await send(title, body);
 }
 
-// ===== 後方互換性のための既存関数 =====
-
-/**
- * タスクの期限切れ通知を表示
- * @deprecated notifyOverdue()を使用してください
- */
-export async function notifyOverdueTasks(tasks: Task[]): Promise<void> {
-  return notifyOverdue(tasks);
-}
-
-/**
- * タスクの期限が近い通知を表示
- * @deprecated notifyDueTomorrow()またはnotifyDueToday()を使用してください
- */
-export async function notifyUpcomingTasks(tasks: Task[]): Promise<void> {
-  // 既存の動作を維持（3日以内のタスク）
-  if (tasks.length === 0) return;
-
-  const title = `期限が近いタスクが${tasks.length}件あります`;
-  const body = tasks
-    .slice(0, 3)
-    .map((t) => t.title)
-    .join("\n");
-
-  try {
-    await sendNotification({
-      title,
-      body,
-      icon: "icon.png",
-    });
-  } catch (error) {
-    console.error("通知の送信に失敗しました:", error);
-  }
-}
-
-/**
- * デスクトップ通知を表示
- * @deprecated 直接sendNotification()を使用してください
- */
-export async function showNotification(
-  title: string,
-  options?: { body?: string; icon?: string }
-): Promise<void> {
-  try {
-    await sendNotification({
-      title,
-      body: options?.body,
-      icon: options?.icon || "icon.png",
-    });
-  } catch (error) {
-    console.error("通知の送信に失敗しました:", error);
-  }
+/** テスト通知を送る。権限がない、または送信に失敗したら false */
+export async function sendTestNotification(): Promise<boolean> {
+  return (
+    (await requestNotificationPermission()) &&
+    send("テスト通知", "通知が正しく設定されています")
+  );
 }

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   getDueDateStatus,
   getDueDateColorClass,
-  getDueDateColor,
+  formatDueDate,
 } from "./dueDate";
 
 describe("dueDate", () => {
@@ -53,18 +53,18 @@ describe("dueDate", () => {
 
     it("期限日が過去の場合赤色クラスを返す", () => {
       expect(getDueDateColorClass("2024-01-10")).toBe(
-        "text-red-600 font-semibold"
+        "text-red-700 font-semibold"
       );
     });
 
     it("期限日が今日の場合オレンジ色クラスを返す", () => {
       expect(getDueDateColorClass("2024-01-15")).toBe(
-        "text-orange-600 font-semibold"
+        "text-orange-700 font-semibold"
       );
     });
 
     it("期限日が3日以内の場合黄色クラスを返す", () => {
-      expect(getDueDateColorClass("2024-01-18")).toBe("text-yellow-600");
+      expect(getDueDateColorClass("2024-01-18")).toBe("text-amber-700");
     });
 
     it("期限日が4日以上先の場合空文字を返す", () => {
@@ -72,28 +72,10 @@ describe("dueDate", () => {
     });
   });
 
-  describe("getDueDateColor", () => {
-    it("期限日が未設定の場合空文字を返す", () => {
-      expect(getDueDateColor()).toBe("");
-      expect(getDueDateColor("")).toBe("");
-    });
-
-    it("期限日が過去の場合赤色クラスを返す", () => {
-      expect(getDueDateColor("2024-01-10")).toBe("text-red-600 font-semibold");
-    });
-
-    it("期限日が今日の場合オレンジ色クラスを返す", () => {
-      expect(getDueDateColor("2024-01-15")).toBe(
-        "text-orange-600 font-semibold"
-      );
-    });
-
-    it("期限日が3日以内の場合黄色クラスを返す", () => {
-      expect(getDueDateColor("2024-01-18")).toBe("text-yellow-600");
-    });
-
-    it("期限日が4日以上先の場合空文字を返す", () => {
-      expect(getDueDateColor("2024-01-20")).toBe("");
+  describe("formatDueDate", () => {
+    it("今年の日付は月日と曜日、それ以外は年も表示する", () => {
+      expect(formatDueDate("2024-01-15")).toBe("1/15 (月)");
+      expect(formatDueDate("2025-01-15")).toBe("2025/1/15 (水)");
     });
   });
 });

@@ -17,8 +17,9 @@ import { LayoutGrid, List, Calendar } from "lucide-react";
 import { ViewMode } from "./types";
 import { useDueDateNotifications } from "./hooks/useDueDateNotifications";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
-import { useBoardStore } from "./stores/useBoardStore";
-import { useEffect } from "react";
+import { useAppLifecycle } from "./hooks/useAppLifecycle";
+import { useBoardStore, selectColumnOrder, selectTasks } from "./stores/useBoardStore";
+import { StorageErrorScreen } from "./components/StorageErrorScreen";
 import { Toaster } from "./components/ui/toaster";
 
 // 動的インポート：使用頻度が低い大きなコンポーネント
@@ -32,97 +33,60 @@ function App() {
   const [showBoardManager, setShowBoardManager] = useState(false);
   const [showNotificationSettings, setShowNotificationSettings] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [newTaskId, setNewTaskId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("kanban");
 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const storageStatus = useBoardStore((state) => state.storageStatus);
   const clearFilters = useBoardStore((state) => state.clearFilters);
   const addTask = useBoardStore((state) => state.addTask);
-  const cleanupExpiredTasks = useBoardStore((state) => state.cleanupExpiredTasks);
-  const loadFromStorage = useBoardStore((state) => state.loadFromStorage);
-  const generateRecurringTasks = useBoardStore((state) => state.generateRecurringTasks);
-  const tasks = useBoardStore((state) => state.boards[state.currentBoardId]?.tasks || {});
-  const columnOrder = useBoardStore((state) => state.boards[state.currentBoardId]?.columnOrder || []);
+  const newTask = useBoardStore((state) =>
+    newTaskId ? selectTasks(state)[newTaskId] : undefined
+  );
+  const firstColumnId = useBoardStore((state) => selectColumnOrder(state)[0]);
 
-  const handleAddNewTask = useCallback(() => {
-    // 列管理のトップ（最初の列）に空タスクを作成（トーストは表示しない）
-    const firstColumnId = columnOrder[0];
-    if (!firstColumnId) {
-      console.error("列が存在しないため、タスクを作成できません");
-      return;
-    }
-    const taskId = addTask(firstColumnId, "新しいタスク", false);
-    if (taskId) {
-      setNewTaskId(taskId);
-    }
-  }, [columnOrder, addTask]);
+  const handleAddTaskToColumn = useCallback(
+    (columnId: string) => {
+      const taskId = addTask(columnId, "新しいタスク", false);
+      if (taskId) setNewTaskId(taskId);
+    },
+    [addTask]
+  );
 
-  // 初期化処理（アプリ起動時に1回だけ実行）
-  useEffect(() => {
-    const initializeApp = async () => {
-      await loadFromStorage();
-      generateRecurringTasks();
-    };
-    initializeApp();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // 初期化は一度だけ実行
+  const handleAddNewTask = () => handleAddTaskToColumn(firstColumnId);
 
-  // 期限通知フック
-  useDueDateNotifications();
+  const { retry } = useAppLifecycle();
+  useDueDateNotifications(storageStatus === "ready");
 
-  // バッチ処理（日次チェック - 常時起動対応）
-  useEffect(() => {
-    const checkDaily = () => {
-      const today = new Date().toDateString();
-      const lastCheck = localStorage.getItem('lastCleanupDate');
-
-      if (lastCheck !== today) {
-        const count = cleanupExpiredTasks();
-        if (count > 0) {
-          console.log(`[日次クリーンアップ] ${count}件の期限切れタスクを削除しました`);
-        }
-        localStorage.setItem('lastCleanupDate', today);
-      }
-    };
-
-    // 初回チェック
-    checkDaily();
-
-    // 1時間ごとに日付変更をチェック（軽量）
-    const interval = setInterval(checkDaily, 60 * 60 * 1000);
-
-    return () => clearInterval(interval);
-  }, [cleanupExpiredTasks]);
-
-  // キーボードショートカット
   useKeyboardShortcuts({
-    onSearch: () => {
-      searchInputRef.current?.focus();
-    },
+    onSearch: () => searchInputRef.current?.focus(),
     onNewTask: handleAddNewTask,
-    onShowShortcuts: () => {
-      setShowShortcuts(true);
-    },
-    onSwitchToKanban: () => {
-      setViewMode("kanban");
-    },
-    onSwitchToList: () => {
-      setViewMode("list");
-    },
-    onOpenMembers: () => {
-      setShowMemberManager(true);
-    },
-    onOpenTags: () => {
-      setShowTagManager(true);
-    },
-    onOpenColumns: () => {
-      setShowColumnManager(true);
-    },
-    onClearFilters: () => {
-      clearFilters();
-    },
+    onShowShortcuts: () => setShowShortcuts(true),
+    onSwitchToKanban: () => setViewMode("kanban"),
+    onSwitchToList: () => setViewMode("list"),
+    onSwitchToCalendar: () => setViewMode("calendar"),
+    onOpenMembers: () => setShowMemberManager(true),
+    onOpenTags: () => setShowTagManager(true),
+    onOpenColumns: () => setShowColumnManager(true),
+    onToggleFilter: () => setIsFilterOpen((open) => !open),
+    onClearFilters: clearFilters,
   });
+
+  if (storageStatus === "error") return <StorageErrorScreen onRetry={retry} />;
+
+  // 読み込み前に操作されると、その変更が読み込んだデータで消えてしまう
+  if (storageStatus !== "ready") {
+    return (
+      <div
+        role="status"
+        className="h-screen flex items-center justify-center bg-background text-sm text-muted-foreground"
+      >
+        読み込み中...
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen bg-background flex flex-col overflow-hidden">
@@ -134,31 +98,34 @@ function App() {
         onOpenBoardManager={() => setShowBoardManager(true)}
         onOpenNotificationSettings={() => setShowNotificationSettings(true)}
         onAddNewTask={handleAddNewTask}
+        onOpenShortcuts={() => setShowShortcuts(true)}
         searchInputRef={searchInputRef}
+        isFilterOpen={isFilterOpen}
+        onFilterOpenChange={setIsFilterOpen}
       />
 
       <ActiveFiltersIndicator />
 
       <main className="flex-1 flex flex-col overflow-hidden">
         <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)} className="flex-1 flex flex-col overflow-hidden">
-          <div className="px-4 pt-4 flex-shrink-0">
+          <div className="px-4 pt-3 flex-shrink-0">
             <TabsList>
-              <TabsTrigger value="kanban" className="flex items-center gap-2">
+              <TabsTrigger value="kanban" aria-label="カンバンビュー" className="flex items-center gap-2">
                 <LayoutGrid size={16} />
-                カンバンビュー
+                <span>カンバン<span className="hidden sm:inline">ビュー</span></span>
               </TabsTrigger>
-              <TabsTrigger value="list" className="flex items-center gap-2">
+              <TabsTrigger value="list" aria-label="リストビュー" className="flex items-center gap-2">
                 <List size={16} />
-                リストビュー
+                <span>リスト<span className="hidden sm:inline">ビュー</span></span>
               </TabsTrigger>
-              <TabsTrigger value="calendar" className="flex items-center gap-2">
+              <TabsTrigger value="calendar" aria-label="カレンダービュー" className="flex items-center gap-2">
                 <Calendar size={16} />
-                カレンダービュー
+                <span>カレンダー<span className="hidden sm:inline">ビュー</span></span>
               </TabsTrigger>
             </TabsList>
           </div>
           <TabsContent value="kanban" className="mt-0 flex-1 overflow-hidden">
-            <KanbanBoard />
+            <KanbanBoard onAddTask={handleAddTaskToColumn} />
           </TabsContent>
           <TabsContent value="list" className="mt-0 flex-1 overflow-hidden">
             <ListView />
@@ -203,13 +170,8 @@ function App() {
         open={showBoardManager}
         onOpenChange={setShowBoardManager}
       />
-      {newTaskId && tasks[newTaskId] && (
-        <EditTaskDialog
-          task={tasks[newTaskId]}
-          open={true}
-          onClose={() => setNewTaskId(null)}
-          isNewTask={true}
-        />
+      {newTask && (
+        <EditTaskDialog task={newTask} open onClose={() => setNewTaskId(null)} isNewTask />
       )}
       <Toaster />
     </div>

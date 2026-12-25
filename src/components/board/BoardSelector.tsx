@@ -25,7 +25,7 @@ export const BoardSelector: React.FC<BoardSelectorProps> = ({
   return (
     <div className="flex items-center gap-1.5 md:gap-2">
       <Select value={currentBoardId} onValueChange={switchBoard}>
-        <SelectTrigger className="w-[120px] md:w-[200px] rounded-lg font-medium text-sm md:text-base">
+        <SelectTrigger aria-label="ボードを切り替え" className="w-[120px] md:w-[200px] rounded-lg font-medium text-sm md:text-base">
           <SelectValue placeholder="ボードを選択" />
         </SelectTrigger>
         <SelectContent>
@@ -45,8 +45,9 @@ export const BoardSelector: React.FC<BoardSelectorProps> = ({
         variant="outline"
         size="icon"
         onClick={onOpenBoardManager}
-        className="rounded-lg hover:bg-muted transition-apple h-8 w-8 md:h-9 md:w-9"
+        className="shrink-0 rounded-lg hover:bg-muted transition-apple h-8 w-8 md:h-9 md:w-9"
         title="ボードを管理"
+        aria-label="ボードを管理"
       >
         <Settings size={14} className="md:w-4 md:h-4" />
       </Button>

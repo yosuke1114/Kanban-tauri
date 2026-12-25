@@ -17,6 +17,7 @@ import { useBoardStore, selectTags } from "@/stores/useBoardStore";
 import { Trash2, Tag as TagIcon } from "lucide-react";
 import { INPUT_LIMITS, validateInput } from "@/constants/validation";
 import { COLOR_OPTIONS } from "@/constants/colors";
+import { isImeComposing } from "@/lib/keyboard";
 
 interface TagManagerProps {
   open: boolean;
@@ -64,7 +65,7 @@ const TagManager: React.FC<TagManagerProps> = React.memo(({ open, onClose }) => 
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent className="sm:max-w-md rounded-lg border-border/50 shadow-apple-xl glass p-0">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto rounded-lg border-border/50 shadow-apple-xl glass p-0">
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border/50">
           <DialogTitle className="text-xl font-semibold tracking-tight">
             タグ管理
@@ -96,6 +97,7 @@ const TagManager: React.FC<TagManagerProps> = React.memo(({ open, onClose }) => 
                   placeholder="タグ名を入力"
                   maxLength={INPUT_LIMITS.TAG_NAME}
                   onKeyDown={(e) => {
+                    if (isImeComposing(e)) return;
                     if (e.key === "Enter") {
                       e.preventDefault();
                       handleAddTag();
@@ -106,6 +108,7 @@ const TagManager: React.FC<TagManagerProps> = React.memo(({ open, onClose }) => 
                   onClick={handleAddTag}
                   size="icon"
                   data-testid="add-tag-button"
+                  aria-label="タグを追加"
                   disabled={!!tagNameError || !newTagName.trim()}
                 >
                   <TagIcon size={20} />
@@ -149,7 +152,8 @@ const TagManager: React.FC<TagManagerProps> = React.memo(({ open, onClose }) => 
                     variant="ghost"
                     size="icon"
                     data-testid={`delete-tag-${tag.id}`}
-                    className="h-5 w-5 text-destructive"
+                    aria-label={`${tag.name}を削除`}
+                    className="h-6 w-6 text-destructive"
                     onClick={() => handleDeleteTag(tag.id, tag.name)}
                   >
                     <Trash2 size={12} />

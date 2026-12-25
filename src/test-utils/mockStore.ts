@@ -99,7 +99,11 @@ export const resetStore = (customBoard?: Partial<Board>) => {
     currentUserId: undefined,
   };
 
-  useBoardStore.setState(initialState as any);
+  useBoardStore.setState({
+    ...initialState,
+    filters: { tagIds: [], assigneeIds: [], priorities: [] },
+    searchQuery: '',
+  } as any);
 };
 
 /**

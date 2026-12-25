@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TagManager from './TagManager';
-import { useBoardStore } from '@/stores/useBoardStore';
-import type { Tag } from '@/types';
+import { useBoardStore, selectTags } from '@/stores/useBoardStore';
 import { resetStore, createMockTag, addTagToStore } from '@/test-utils/mockStore';
 
 describe('TagManager', () => {
@@ -102,11 +101,11 @@ describe('TagManager', () => {
       render(<TagManager open={true} onClose={onClose} />);
 
       const addButton = screen.getByTestId('add-tag-button');
-      const initialTagCount = Object.keys(useBoardStore.getState().tags).length;
+      const initialTagCount = Object.keys(selectTags(useBoardStore.getState())).length;
 
       await user.click(addButton);
 
-      const finalTagCount = Object.keys(useBoardStore.getState().tags).length;
+      const finalTagCount = Object.keys(selectTags(useBoardStore.getState())).length;
       expect(finalTagCount).toBe(initialTagCount);
     });
 

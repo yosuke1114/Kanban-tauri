@@ -1,9 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ListView from './ListView';
-import { useBoardStore } from '@/stores/useBoardStore';
-import type { Task, Member, Tag } from '@/types';
 import { resetStore, createMockTask, addTaskToStore, createMockMember, addMemberToStore, createMockTag, addTagToStore } from '@/test-utils/mockStore';
 
 describe('ListView', () => {
@@ -233,7 +231,7 @@ describe('ListView', () => {
       const user = userEvent.setup();
       render(<ListView />);
 
-      const sortButton = screen.getByRole('button', { name: /タスク/ });
+      const sortButton = screen.getByRole('button', { name: 'タスク' });
       await user.click(sortButton);
 
       // タイトル昇順でソートされる
@@ -263,7 +261,7 @@ describe('ListView', () => {
       const user = userEvent.setup();
       render(<ListView />);
 
-      const sortButton = screen.getByRole('button', { name: /タスク/ });
+      const sortButton = screen.getByRole('button', { name: 'タスク' });
 
       // 1回目: 昇順
       await user.click(sortButton);

@@ -3,7 +3,6 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AppHeader } from './AppHeader';
 import { useBoardStore } from '@/stores/useBoardStore';
-import type { Member } from '@/types';
 import { resetStore, createMockMember, addMemberToStore } from '@/test-utils/mockStore';
 
 describe('AppHeader', () => {

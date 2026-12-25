@@ -270,7 +270,7 @@ describe('useViewportSize', () => {
   it('デスクトップサイズ（>= 1280px）の場合"desktop"を返す', () => {
     // min-width: 1280px → true, min-width: 768px → true
     let callCount = 0;
-    window.matchMedia = vi.fn((query: string) => {
+    window.matchMedia = vi.fn(() => {
       callCount++;
       const matches = callCount === 1 ? true : true; // 両方true
       return createMatchMedia(matches) as any;
@@ -284,7 +284,7 @@ describe('useViewportSize', () => {
   it('タブレットサイズ（768px - 1279px）の場合"tablet"を返す', () => {
     // min-width: 1280px → false, min-width: 768px → true
     let callCount = 0;
-    window.matchMedia = vi.fn((query: string) => {
+    window.matchMedia = vi.fn(() => {
       callCount++;
       const matches = callCount === 1 ? false : true;
       return createMatchMedia(matches) as any;

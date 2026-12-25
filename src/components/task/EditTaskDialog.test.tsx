@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EditTaskDialog from './EditTaskDialog';
-import type { Task, Member, Tag } from '@/types';
+import type { Task, Member } from '@/types';
 import { useBoardStore } from '@/stores/useBoardStore';
-import { resetStore, createMockTask, createMockMember, createMockTag, addTaskToStore, addMemberToStore, addTagToStore } from '@/test-utils/mockStore';
+import { resetStore, createMockTask, createMockTag, addTaskToStore, addTagToStore } from '@/test-utils/mockStore';
 
 describe('EditTaskDialog', () => {
   let onClose: ReturnType<typeof vi.fn>;

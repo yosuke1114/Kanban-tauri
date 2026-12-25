@@ -24,6 +24,8 @@ import { Board } from "@/types";
 import { Plus, Pencil, Trash2, Copy, LayoutGrid } from "lucide-react";
 import { format } from "date-fns";
 import { ja } from "date-fns/locale";
+import { INPUT_LIMITS } from "@/constants/validation";
+import { isActiveTask } from "@/utils/task";
 
 interface BoardManagerDialogProps {
   open: boolean;
@@ -89,9 +91,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
   };
 
   const getTaskCount = (board: Board) => {
-    return Object.values(board.tasks).filter(
-      (t) => t.status === "active" || !t.status
-    ).length;
+    return Object.values(board.tasks).filter(isActiveTask).length;
   };
 
   return (
@@ -125,6 +125,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                     value={newBoardName}
                     onChange={(e) => setNewBoardName(e.target.value)}
                     placeholder="ボード名を入力"
+                    maxLength={INPUT_LIMITS.BOARD_NAME}
                     autoFocus
                   />
                 </div>
@@ -135,6 +136,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                     value={newBoardDescription}
                     onChange={(e) => setNewBoardDescription(e.target.value)}
                     placeholder="ボードの説明を入力"
+                    maxLength={INPUT_LIMITS.BOARD_DESCRIPTION}
                     rows={2}
                   />
                 </div>
@@ -179,6 +181,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                           <Label htmlFor={`edit-name-${board.id}`}>ボード名</Label>
                           <Input
                             id={`edit-name-${board.id}`}
+                            maxLength={INPUT_LIMITS.BOARD_NAME}
                             value={editingBoard.name}
                             onChange={(e) =>
                               setEditingBoard({ ...editingBoard, name: e.target.value })
@@ -190,6 +193,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                           <Label htmlFor={`edit-desc-${board.id}`}>説明</Label>
                           <Textarea
                             id={`edit-desc-${board.id}`}
+                            maxLength={INPUT_LIMITS.BOARD_DESCRIPTION}
                             value={editingBoard.description || ""}
                             onChange={(e) =>
                               setEditingBoard({
@@ -201,7 +205,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                           />
                         </div>
                         <div className="flex gap-2">
-                          <Button onClick={handleUpdateBoard} size="sm">
+                          <Button onClick={handleUpdateBoard} size="sm" disabled={!editingBoard.name.trim()}>
                             保存
                           </Button>
                           <Button
@@ -215,14 +219,15 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                       </div>
                     ) : (
                       <div className="flex items-start justify-between gap-4">
-                        <div
-                          className="flex-1 cursor-pointer"
+                        <button
+                          type="button"
+                          className="flex-1 min-w-0 text-left"
                           onClick={() => handleSelectBoard(board.id)}
                         >
                           <div className="flex items-center gap-2">
-                            <h3 className="font-medium">{board.name}</h3>
+                            <h3 className="font-medium truncate">{board.name}</h3>
                             {isCurrent && (
-                              <span className="text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded">
+                              <span className="shrink-0 text-xs bg-primary text-primary-foreground px-2 py-0.5 rounded">
                                 現在
                               </span>
                             )}
@@ -238,7 +243,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                               更新: {format(new Date(board.updatedAt), "M/d HH:mm", { locale: ja })}
                             </span>
                           </div>
-                        </div>
+                        </button>
 
                         <div className="flex gap-1 shrink-0">
                           <Button
@@ -246,6 +251,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                             size="icon"
                             onClick={() => setEditingBoard(board)}
                             title="編集"
+                            aria-label={`${board.name}を編集`}
                           >
                             <Pencil size={14} />
                           </Button>
@@ -254,6 +260,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                             size="icon"
                             onClick={() => handleDuplicateBoard(board.id)}
                             title="複製"
+                            aria-label={`${board.name}を複製`}
                           >
                             <Copy size={14} />
                           </Button>
@@ -263,6 +270,7 @@ export const BoardManagerDialog: React.FC<BoardManagerDialogProps> = ({
                             onClick={() => handleDeleteBoard(board)}
                             disabled={board.id === "default" || boardOrder.length <= 1}
                             title="削除"
+                            aria-label={`${board.name}を削除`}
                           >
                             <Trash2 size={14} />
                           </Button>

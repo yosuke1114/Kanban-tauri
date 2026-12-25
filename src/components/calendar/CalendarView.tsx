@@ -1,64 +1,47 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo } from "react";
 import { DayPicker } from "react-day-picker";
 import { ja } from "date-fns/locale";
-import { format, parseISO, startOfDay, isSameDay, isPast } from "date-fns";
-import { useBoardStore } from "@/stores/useBoardStore";
+import { format } from "date-fns";
+import { useBoardStore, selectColumns, selectTasks } from "@/stores/useBoardStore";
 import { useFilteredTasks } from "@/hooks/useFilteredTasks";
 import { Task } from "@/types";
-import { Calendar as CalendarIcon, Clock, User, AlertCircle } from "lucide-react";
+import { Calendar as CalendarIcon, User, AlertCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import EditTaskDialog from "../task/EditTaskDialog";
-import { getPriorityCalendarColor, getPriorityLabel } from "@/constants/priority";
+import { PriorityBadge } from "@/components/shared/PriorityBadge";
+import { isCompletedColumn } from "@/utils/column";
+import { getDueDateStatus, parseDueDate, toDateKey } from "@/utils/dueDate";
 import "react-day-picker/dist/style.css";
+import "./CalendarView.css";
 
 const CalendarView: React.FC = React.memo(() => {
   const filteredTasks = useFilteredTasks();
   const members = useBoardStore((state) => state.members);
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
-  const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const columns = useBoardStore(selectColumns);
+  const tasks = useBoardStore(selectTasks);
+  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+  const editingTask = editingTaskId ? tasks[editingTaskId] : undefined;
 
   // 期限があるタスクを日付ごとにグループ化
   const tasksByDate = useMemo(() => {
     const grouped: Record<string, Task[]> = {};
-
     filteredTasks.forEach((task) => {
-      if (task.dueDate) {
-        const dateKey = format(parseISO(task.dueDate), "yyyy-MM-dd");
-        if (!grouped[dateKey]) {
-          grouped[dateKey] = [];
-        }
-        grouped[dateKey].push(task);
-      }
+      if (task.dueDate) (grouped[task.dueDate] ??= []).push(task);
     });
-
     return grouped;
   }, [filteredTasks]);
 
-  // 期限があるタスクの日付リスト
-  const datesWithTasks = useMemo(() => {
-    return Object.keys(tasksByDate).map((dateStr) => parseISO(dateStr));
-  }, [tasksByDate]);
+  const isOverdue = (task: Task) =>
+    !isCompletedColumn(columns[task.columnId]) &&
+    getDueDateStatus(task.dueDate)?.status === "overdue";
 
-  // 選択された日付のタスク
-  const selectedDateTasks = useMemo(() => {
-    if (!selectedDate) return [];
-    const dateKey = format(selectedDate, "yyyy-MM-dd");
-    return tasksByDate[dateKey] || [];
-  }, [selectedDate, tasksByDate]);
-
-  // 過去の期限の日付リスト
-  const overdueDates = useMemo(() => {
-    const today = startOfDay(new Date());
-    return datesWithTasks.filter((date) => isPast(date) && !isSameDay(date, today));
-  }, [datesWithTasks]);
-
-  const handleDayClick = useCallback((day: Date) => {
-    setSelectedDate(day);
-  }, []);
-
-  const handleTaskClick = useCallback((task: Task) => {
-    setEditingTask(task);
-  }, []);
+  const dateKeys = Object.keys(tasksByDate);
+  const modifiers = {
+    hasTasks: dateKeys.map(parseDueDate),
+    overdue: dateKeys.filter((key) => tasksByDate[key].some(isOverdue)).map(parseDueDate),
+  };
+  const selectedDateTasks = tasksByDate[toDateKey(selectedDate)] ?? [];
 
   return (
     <div className="w-full h-full flex flex-col lg:flex-row gap-4 md:gap-6 p-3 md:p-6 overflow-auto">
@@ -71,92 +54,17 @@ const CalendarView: React.FC = React.memo(() => {
           </div>
           <DayPicker
             mode="single"
+            required
             selected={selectedDate}
             onSelect={setSelectedDate}
-            onDayClick={handleDayClick}
             locale={ja}
-            modifiers={{
-              hasTasks: datesWithTasks,
-              overdue: overdueDates,
-            }}
+            modifiers={modifiers}
             modifiersClassNames={{
               hasTasks: "has-tasks",
               overdue: "overdue-date",
             }}
             className="calendar-apple"
           />
-          <style>{`
-            .calendar-apple {
-              --rdp-cell-size: 36px;
-              --rdp-accent-color: hsl(var(--primary));
-              --rdp-background-color: hsl(var(--primary) / 0.1);
-            }
-
-            @media (min-width: 640px) {
-              .calendar-apple {
-                --rdp-cell-size: 44px;
-              }
-            }
-
-            .calendar-apple .rdp-day_selected {
-              background-color: hsl(var(--primary));
-              color: white;
-              font-weight: 600;
-            }
-
-            .calendar-apple .rdp-day_today {
-              font-weight: 700;
-              color: hsl(var(--primary));
-            }
-
-            .calendar-apple .has-tasks {
-              position: relative;
-            }
-
-            .calendar-apple .has-tasks::after {
-              content: '';
-              position: absolute;
-              bottom: 4px;
-              left: 50%;
-              transform: translateX(-50%);
-              width: 6px;
-              height: 6px;
-              border-radius: 50%;
-              background-color: hsl(var(--primary));
-            }
-
-            .calendar-apple .overdue-date {
-              color: hsl(0 84.2% 60.2%);
-              font-weight: 600;
-            }
-
-            .calendar-apple .overdue-date::after {
-              background-color: hsl(0 84.2% 60.2%);
-            }
-
-            .calendar-apple .rdp-day:hover:not(.rdp-day_selected) {
-              background-color: hsl(var(--muted));
-              border-radius: 8px;
-            }
-
-            .calendar-apple .rdp-day_selected:hover {
-              background-color: hsl(var(--primary) / 0.9);
-            }
-
-            .calendar-apple .rdp-month {
-              width: 100%;
-            }
-
-            .calendar-apple .rdp-caption {
-              margin-bottom: 1rem;
-            }
-
-            .calendar-apple .rdp-head_cell {
-              font-weight: 600;
-              font-size: 0.875rem;
-              color: hsl(var(--muted-foreground));
-            }
-          `}</style>
         </div>
       </div>
 
@@ -165,7 +73,7 @@ const CalendarView: React.FC = React.memo(() => {
         <div className="bg-background rounded-lg border border-border/50 shadow-apple p-3 md:p-6 flex flex-col h-full">
           <div className="flex items-center justify-between mb-3 md:mb-4 flex-shrink-0">
             <h2 className="text-base md:text-lg font-semibold tracking-tight">
-              {selectedDate ? format(selectedDate, "M月d日（E）", { locale: ja }) : "日付を選択"}
+              {format(selectedDate, "M月d日（E）", { locale: ja })}
             </h2>
             <span className="text-xs md:text-sm text-muted-foreground">
               {selectedDateTasks.length}件
@@ -180,70 +88,62 @@ const CalendarView: React.FC = React.memo(() => {
               </div>
             ) : (
               selectedDateTasks.map((task) => {
-                const isOverdue =
-                  task.dueDate &&
-                  isPast(parseISO(task.dueDate)) &&
-                  !isSameDay(parseISO(task.dueDate), new Date());
+                const overdue = isOverdue(task);
+                const column = columns[task.columnId];
 
                 return (
-                  <div
+                  <button
                     key={task.id}
-                    onClick={() => handleTaskClick(task)}
+                    type="button"
+                    onClick={() => setEditingTaskId(task.id)}
                     className={cn(
-                      "p-3 md:p-4 rounded-lg border-2 cursor-pointer transition-all",
-                      "hover:shadow-apple-md hover:scale-[1.01]",
-                      isOverdue
-                        ? "border-red-200 bg-red-50/50"
-                        : "border-border bg-background"
+                      "block w-full text-left p-3 md:p-4 rounded-lg border hover:shadow-apple-md",
+                      overdue ? "border-red-200 bg-red-50/50" : "border-border bg-background"
                     )}
                   >
-                    <div className="flex items-start justify-between gap-2 md:gap-3">
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-sm md:text-base font-medium text-foreground truncate">
+                    <span className="flex items-start justify-between gap-2 md:gap-3">
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm md:text-base font-medium text-foreground truncate">
                           {task.title}
-                        </h3>
+                        </span>
                         {task.description && (
-                          <p className="text-xs md:text-sm text-muted-foreground mt-1 line-clamp-2">
+                          <span className="text-xs md:text-sm text-muted-foreground mt-1 line-clamp-2">
                             {task.description}
-                          </p>
-                        )}
-                      </div>
-                      <div
-                        className={cn(
-                          "flex-shrink-0 px-1.5 md:px-2 py-0.5 md:py-1 rounded-md text-xs font-medium border",
-                          getPriorityCalendarColor(task.priority)
-                        )}
-                      >
-                        {getPriorityLabel(task.priority)}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 md:gap-4 mt-2 md:mt-3 text-xs text-muted-foreground">
-                      {task.dueDate && (
-                        <div className="flex items-center gap-1">
-                          {isOverdue ? (
-                            <AlertCircle size={12} className="text-red-600 md:w-3.5 md:h-3.5" />
-                          ) : (
-                            <Clock size={12} className="md:w-3.5 md:h-3.5" />
-                          )}
-                          <span className={isOverdue ? "text-red-600 font-medium" : ""}>
-                            {format(parseISO(task.dueDate), "HH:mm")}
                           </span>
-                        </div>
-                      )}
+                        )}
+                      </span>
+                      <PriorityBadge priority={task.priority} />
+                    </span>
 
+                    <span className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-muted-foreground">
+                      {column && (
+                        <span className="flex items-center gap-1.5">
+                          <span
+                            aria-hidden="true"
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: column.color }}
+                          />
+                          {column.title}
+                        </span>
+                      )}
+                      {overdue && (
+                        <span className="flex items-center gap-1 text-red-700 font-medium">
+                          <AlertCircle size={12} aria-hidden="true" />
+                          期限切れ
+                        </span>
+                      )}
                       {task.assigneeIds.length > 0 && (
-                        <div className="flex items-center gap-1">
-                          <User size={12} className="md:w-3.5 md:h-3.5" />
+                        <span className="flex items-center gap-1">
+                          <User size={12} aria-hidden="true" />
                           <span className="truncate">
                             {task.assigneeIds
                               .map((id) => members[id]?.name || "不明")
                               .join(", ")}
                           </span>
-                        </div>
+                        </span>
                       )}
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 );
               })
             )}
@@ -253,11 +153,7 @@ const CalendarView: React.FC = React.memo(() => {
 
       {/* タスク編集ダイアログ */}
       {editingTask && (
-        <EditTaskDialog
-          task={editingTask}
-          open={!!editingTask}
-          onClose={() => setEditingTask(null)}
-        />
+        <EditTaskDialog task={editingTask} open onClose={() => setEditingTaskId(null)} />
       )}
     </div>
   );

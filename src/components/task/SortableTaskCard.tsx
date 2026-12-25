@@ -1,124 +1,76 @@
-import React, { useCallback } from "react";
+import React from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Task } from "@/types";
 import TaskCard from "./TaskCard";
-import EditTaskDialog from "./EditTaskDialog";
 import { TaskContextMenu } from "./TaskContextMenu";
 import { useBoardStore } from "@/stores/useBoardStore";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 
 interface SortableTaskCardProps {
   task: Task;
+  onEdit: (taskId: string) => void;
 }
 
-const SortableTaskCard: React.FC<SortableTaskCardProps> = React.memo(({ task }) => {
-  const [isEditOpen, setIsEditOpen] = React.useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false);
-
+const SortableTaskCard: React.FC<SortableTaskCardProps> = ({ task, onEdit }) => {
   const softDeleteTask = useBoardStore((state) => state.softDeleteTask);
   const archiveTask = useBoardStore((state) => state.archiveTask);
-  const addTask = useBoardStore((state) => state.addTask);
+  const duplicateTask = useBoardStore((state) => state.duplicateTask);
 
   const {
+    active,
     attributes,
     listeners,
     setNodeRef,
     transform,
     transition,
     isDragging,
+    isOver,
   } = useSortable({
     id: task.id,
+    attributes: { roleDescription: "タスクカード" },
   });
 
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-    scale: isDragging ? "1.05" : "1",
-    zIndex: isDragging ? 1000 : "auto",
-    boxShadow: isDragging
-      ? "0 20px 25px -5px rgba(0, 0, 0, 0.3), 0 10px 10px -5px rgba(0, 0, 0, 0.04)"
-      : undefined,
-  } as React.CSSProperties;
+  // 別の列からドラッグ中は、このカードの直前に入ることを線で示す
+  const isInsertionPoint =
+    isOver && active?.data.current?.sortable?.containerId !== task.columnId;
 
-  const handleDuplicate = useCallback(() => {
-    // シンプルな複製: タイトルだけコピー
-    addTask(task.columnId, `${task.title} (コピー)`);
-  }, [task.columnId, task.title, addTask]);
-
-  const handleArchive = useCallback(() => {
-    archiveTask(task.id);
-  }, [task.id, archiveTask]);
-
-  const handleDelete = useCallback(() => {
-    softDeleteTask(task.id);
-    setIsDeleteOpen(false);
-  }, [task.id, softDeleteTask]);
-
-  const handleCardClick = useCallback(() => {
-    setIsEditOpen(true);
-  }, []);
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" && !active) {
+      e.preventDefault();
+      onEdit(task.id);
+      return;
+    }
+    listeners?.onKeyDown?.(e);
+  };
 
   return (
-    <>
-      <TaskContextMenu
-        onEdit={() => setIsEditOpen(true)}
-        onDuplicate={handleDuplicate}
-        onArchive={handleArchive}
-        onDelete={() => setIsDeleteOpen(true)}
+    <TaskContextMenu
+      onEdit={() => onEdit(task.id)}
+      onDuplicate={() => duplicateTask(task.id)}
+      onArchive={() => archiveTask(task.id)}
+      onDelete={() => softDeleteTask(task.id)}
+    >
+      <div
+        ref={setNodeRef}
+        style={{ transform: CSS.Transform.toString(transform), transition }}
+        className={`relative rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+          isDragging ? "opacity-40" : ""
+        }`}
+        {...attributes}
+        {...listeners}
+        onKeyDown={handleKeyDown}
       >
-        <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-          <TaskCard
-            task={task}
-            isDragging={isDragging}
-            onClick={handleCardClick}
+        {isInsertionPoint && (
+          <div
+            data-testid="drop-indicator"
+            className="absolute -top-1.5 inset-x-0 h-0.5 rounded-full bg-primary"
           />
-        </div>
-      </TaskContextMenu>
-
-      <EditTaskDialog
-        task={task}
-        open={isEditOpen}
-        onClose={() => setIsEditOpen(false)}
-      />
-
-      <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <AlertDialogContent className="rounded-lg border-border/50 shadow-apple-xl glass">
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-xl font-semibold tracking-tight">
-              タスクをゴミ箱に移動しますか？
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-muted-foreground">
-              タスク「{task.title}」はゴミ箱に移動されます。ゴミ箱から復元することができます。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-md transition-apple">
-              キャンセル
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              className="rounded-md bg-destructive text-destructive-foreground hover:bg-destructive/90 transition-apple"
-            >
-              ゴミ箱に移動
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </>
+        )}
+        <TaskCard task={task} onClick={() => onEdit(task.id)} />
+      </div>
+    </TaskContextMenu>
   );
-});
+};
 
-SortableTaskCard.displayName = "SortableTaskCard";
-
-export default SortableTaskCard;
+export default React.memo(SortableTaskCard);

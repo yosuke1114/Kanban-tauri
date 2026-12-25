@@ -19,7 +19,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useBoardStore, selectColumns, selectTasks } from "@/stores/useBoardStore";
+import {
+  useBoardStore,
+  selectColumns,
+  selectTasks,
+  TRASH_RETENTION_DAYS,
+} from "@/stores/useBoardStore";
+import { PRIORITY_LABELS } from "@/constants/priority";
 import { Task } from "@/types";
 import { Archive, Trash2, RotateCcw, Trash, Clock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -29,13 +35,6 @@ interface TrashManagerProps {
   open: boolean;
   onClose: () => void;
 }
-
-const PRIORITY_LABELS: Record<string, string> = {
-  low: "低",
-  medium: "中",
-  high: "高",
-  urgent: "緊急",
-};
 
 const TaskItem: React.FC<{
   task: Task;
@@ -55,7 +54,7 @@ const TaskItem: React.FC<{
   const deleteIn = useMemo(() => {
     if (!showDeletedAt || !task.deletedAt) return null;
     const deletedDate = new Date(task.deletedAt);
-    const expirationDate = new Date(deletedDate.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const expirationDate = new Date(deletedDate.getTime() + TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000);
     const now = new Date();
     const daysLeft = Math.ceil((expirationDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
 
@@ -68,7 +67,7 @@ const TaskItem: React.FC<{
     <div className="flex items-center gap-3 p-3 rounded-lg border border-border/50 bg-card hover:bg-muted/50 transition-colors">
       <div className="flex-1 min-w-0">
         <p className="font-medium text-sm truncate">{task.title}</p>
-        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-muted-foreground">
           <Badge variant="outline" className="text-xs">
             {PRIORITY_LABELS[task.priority]}
           </Badge>
@@ -129,14 +128,6 @@ const TrashManager: React.FC<TrashManagerProps> = ({ open, onClose }) => {
   const restoreTask = useBoardStore((state) => state.restoreTask);
   const permanentDeleteTask = useBoardStore((state) => state.permanentDeleteTask);
   const emptyTrash = useBoardStore((state) => state.emptyTrash);
-  const cleanupExpiredTasks = useBoardStore((state) => state.cleanupExpiredTasks);
-
-  // ゴミ箱を開くときに期限切れタスクをクリーンアップ
-  React.useEffect(() => {
-    if (open) {
-      cleanupExpiredTasks();
-    }
-  }, [open, cleanupExpiredTasks]);
 
   // tasksからフィルタリング（useMemoでメモ化）
   const deletedTasks = useMemo(
